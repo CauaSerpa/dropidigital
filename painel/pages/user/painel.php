@@ -1850,7 +1850,7 @@
 
 
 
-
+<?php if (!in_array($shop_id, [1, 2, 25, 61, 142])): ?>
 <style>
     .card-subtitle.segment
     {
@@ -2026,174 +2026,177 @@
         }
     });
 </script>
+<?php endif; ?>
 
 
 
 
 <div class="card__container row g-3 mb-4">
-    <div class="card card__box col-sm-12 col-lg-7 p-0">
-        <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between p-4 pb-2">
-            <h3 class="title h5 fw-semibold mb-0">Produtos Cadastrados</h3>
-            <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>produtos" class="link text-nowrap">Ver Mais</a>
-        </div>
-        <div class="card-body table pt-0 pb-0">
-            <?php
-                // Nome da tabela para a busca
-                $tabela = 'tb_products';
-
-                $sql = "SELECT COUNT(*) FROM $tabela WHERE shop_id = :shop_id";
-
-                $stmt = $conn_pdo->prepare($sql);
-                $stmt->bindValue(':shop_id', $id, PDO::PARAM_INT);
-                $stmt->execute();
-
-                $countProduct = (int) $stmt->fetchColumn();
-
-                if ($stmt->rowCount() > 0) {
-            ?>
-            <table>
-                <thead>
-                    <tr>
-                        <th class="small">Nome</th>
-                        <th class="small">Valor</th>
-                        <th class="small">Categoria</th>
-                        <th class="small">SKU</th>
-                        <th class="small">Data de Criação</th>
-                    </tr>
-                </thead>
+    <div class="card__box shop__info col-sm-12 <?= (in_array($shop_id, [1, 2, 25, 61, 142])) ? "col-lg-7" : "col-lg-12" ?>">
+        <div class="card grid p-0">
+            <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between p-4 pb-2">
+                <h3 class="title h5 fw-semibold mb-0">Produtos Cadastrados</h3>
+                <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>produtos" class="link text-nowrap">Ver Mais</a>
+            </div>
+            <div class="card-body table pt-0 pb-0">
                 <?php
-                // Nome da tabela para a busca
-                $tabela = 'tb_products';
+                    // Nome da tabela para a busca
+                    $tabela = 'tb_products';
 
-                $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id ORDER BY id DESC LIMIT 10";
+                    $sql = "SELECT COUNT(*) FROM $tabela WHERE shop_id = :shop_id";
 
-                // Preparar e executar a consulta
-                $stmt = $conn_pdo->prepare($sql);
-                $stmt->bindParam(':shop_id', $id);
-                $stmt->execute();
-
-                // Recuperar os resultados
-                $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-                // Loop através dos resultados e exibir todas as colunas
-                foreach ($resultados as $usuario) {
-                    //Formatacao preco
-                    // $price = str_replace(',', '.', str_replace('.', '', $usuario['price']));
-                    $preco = $usuario['price'];
-
-                    // Transforma o número no formato "R$ 149,90"
-                    $price = "R$ " . number_format($preco, 2, ",", ".");
-
-                    $price = ($usuario['without_price'] == 1) ? "--" : $price;
-
-                    // SKU
-                    $sku = ($usuario['sku'] == "") ? "--" : $usuario['sku'];
-
-                    //Formatacao para data
-                    $date_create = date("d/m/Y", strtotime($usuario['date_create']));
-
-                    echo '
-                        <tbody>
-                            <tr>
-                                <td>
-                    ';
-
-                    // Consulta SQL para selecionar todas as colunas com base no ID
-                    $sql = "SELECT * FROM imagens WHERE usuario_id = :usuario_id ORDER BY id ASC LIMIT 1";
-
-                    // Preparar e executar a consulta
                     $stmt = $conn_pdo->prepare($sql);
-                    $stmt->bindParam(':usuario_id', $usuario['id']);
+                    $stmt->bindValue(':shop_id', $id, PDO::PARAM_INT);
                     $stmt->execute();
 
-                    // Recuperar os resultados
-                    $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                    $countProduct = (int) $stmt->fetchColumn();
 
-                    if ($imagens) {
-                        // Loop através dos resultados e exibir todas as colunas
-                        foreach ($imagens as $imagem) {
-                            echo '<img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
-                        }
-                    } else {
-                        echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
-                    }
-                    
-                    echo '
-                                    ' . $usuario['name'] . '
-                                </td>
-                                <td>' . $price . '</td>';
-
+                    if ($stmt->rowCount() > 0) {
+                ?>
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="small">Nome</th>
+                            <th class="small">Valor</th>
+                            <th class="small">Categoria</th>
+                            <th class="small">SKU</th>
+                            <th class="small">Data de Criação</th>
+                        </tr>
+                    </thead>
+                    <?php
                     // Nome da tabela para a busca
-                    $tabela = 'tb_product_categories';
+                    $tabela = 'tb_products';
 
-                    $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id AND product_id = :product_id ORDER BY (main = 1) DESC";
+                    $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id ORDER BY id DESC LIMIT 10";
 
                     // Preparar e executar a consulta
                     $stmt = $conn_pdo->prepare($sql);
                     $stmt->bindParam(':shop_id', $id);
-                    $stmt->bindParam(':product_id', $usuario['id']);
                     $stmt->execute();
 
                     // Recuperar os resultados
-                    $productsCategory = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                    $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-                    // Inicia a classe primeiro elemento
-                    $primeiroElemento = true;
+                    // Loop através dos resultados e exibir todas as colunas
+                    foreach ($resultados as $usuario) {
+                        //Formatacao preco
+                        // $price = str_replace(',', '.', str_replace('.', '', $usuario['price']));
+                        $preco = $usuario['price'];
 
-                    echo "<td style='max-width: 50px;'>";
+                        // Transforma o número no formato "R$ 149,90"
+                        $price = "R$ " . number_format($preco, 2, ",", ".");
 
-                    if ($productsCategory) {
-                        foreach ($productsCategory as $productCategory) {
+                        $price = ($usuario['without_price'] == 1) ? "--" : $price;
 
-                            // Nome da tabela para a busca
-                            $tabela = 'tb_categories';
+                        // SKU
+                        $sku = ($usuario['sku'] == "") ? "--" : $usuario['sku'];
 
-                            $sql = "SELECT (name) FROM $tabela WHERE shop_id = :shop_id AND id = :id ORDER BY id DESC";
+                        //Formatacao para data
+                        $date_create = date("d/m/Y", strtotime($usuario['date_create']));
 
-                            // Preparar e executar a consulta
-                            $stmt = $conn_pdo->prepare($sql);
-                            $stmt->bindParam(':shop_id', $id);
-                            $stmt->bindParam(':id', $productCategory['category_id']);
-                            $stmt->execute();
+                        echo '
+                            <tbody>
+                                <tr>
+                                    <td>
+                        ';
 
-                            // Recuperar os resultados
-                            $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                        // Consulta SQL para selecionar todas as colunas com base no ID
+                        $sql = "SELECT * FROM imagens WHERE usuario_id = :usuario_id ORDER BY id ASC LIMIT 1";
 
-                            foreach ($categories as $category) {
-                                echo (!$primeiroElemento) ? ", " : "";
+                        // Preparar e executar a consulta
+                        $stmt = $conn_pdo->prepare($sql);
+                        $stmt->bindParam(':usuario_id', $usuario['id']);
+                        $stmt->execute();
 
-                                echo $category['name'];
+                        // Recuperar os resultados
+                        $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-                                $primeiroElemento = false;
+                        if ($imagens) {
+                            // Loop através dos resultados e exibir todas as colunas
+                            foreach ($imagens as $imagem) {
+                                echo '<img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
                             }
+                        } else {
+                            echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
                         }
-                    } else {
-                        echo "--";
+                        
+                        echo '
+                                        ' . $usuario['name'] . '
+                                    </td>
+                                    <td>' . $price . '</td>';
+
+                        // Nome da tabela para a busca
+                        $tabela = 'tb_product_categories';
+
+                        $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id AND product_id = :product_id ORDER BY (main = 1) DESC";
+
+                        // Preparar e executar a consulta
+                        $stmt = $conn_pdo->prepare($sql);
+                        $stmt->bindParam(':shop_id', $id);
+                        $stmt->bindParam(':product_id', $usuario['id']);
+                        $stmt->execute();
+
+                        // Recuperar os resultados
+                        $productsCategory = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                        // Inicia a classe primeiro elemento
+                        $primeiroElemento = true;
+
+                        echo "<td style='max-width: 50px;'>";
+
+                        if ($productsCategory) {
+                            foreach ($productsCategory as $productCategory) {
+
+                                // Nome da tabela para a busca
+                                $tabela = 'tb_categories';
+
+                                $sql = "SELECT (name) FROM $tabela WHERE shop_id = :shop_id AND id = :id ORDER BY id DESC";
+
+                                // Preparar e executar a consulta
+                                $stmt = $conn_pdo->prepare($sql);
+                                $stmt->bindParam(':shop_id', $id);
+                                $stmt->bindParam(':id', $productCategory['category_id']);
+                                $stmt->execute();
+
+                                // Recuperar os resultados
+                                $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                                foreach ($categories as $category) {
+                                    echo (!$primeiroElemento) ? ", " : "";
+
+                                    echo $category['name'];
+
+                                    $primeiroElemento = false;
+                                }
+                            }
+                        } else {
+                            echo "--";
+                        }
+
+                        echo "</td>";
+
+                        echo '
+                                    <td>' . $sku . '</td>
+                                    <td>' . $date_create . '</td>
+                                </tr>
+                            </tbody>
+                        ';
                     }
-
-                    echo "</td>";
-
+                ?>
+                </table>
+            </div>
+            <?php
+                } else {
                     echo '
-                                <td>' . $sku . '</td>
-                                <td>' . $date_create . '</td>
-                            </tr>
-                        </tbody>
-                    ';
+                            <div class="p-2 text-center">
+                                <i class="bx bx-package" style="font-size: 3.5rem;"></i>
+                                <p class="fw-semibold mb-4">Você não possui nenhum produto ativo!</p>
+                                <a href="' . INCLUDE_PATH_DASHBOARD . 'criar-produto" class="btn btn-success btn-create-product text-decoration-none">+ Criar Produto</a>
+                            </div>
+                        ';
                 }
             ?>
-            </table>
         </div>
-        <?php
-            } else {
-                echo '
-                        <div class="p-2 text-center">
-                            <i class="bx bx-package" style="font-size: 3.5rem;"></i>
-                            <p class="fw-semibold mb-4">Você não possui nenhum produto ativo!</p>
-                            <a href="' . INCLUDE_PATH_DASHBOARD . 'criar-produto" class="btn btn-success btn-create-product text-decoration-none">+ Criar Produto</a>
-                        </div>
-                    ';
-            }
-        ?>
     </div>
 
 
