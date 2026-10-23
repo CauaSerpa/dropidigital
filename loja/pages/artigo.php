@@ -73,7 +73,8 @@
                         p.name,
                         p.link,
                         i.nome_imagem,
-                        i.usuario_id
+                        i.usuario_id,
+                        i.s3_path
                     FROM tb_article_products ap
                     INNER JOIN tb_products p
                         ON p.id = ap.product_id
@@ -112,12 +113,18 @@
                                 $productCTA['image'] =
                                     INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg';
                             } else {
-                                $productCTA['image'] =
-                                    CDN_BASE_URL .
-                                    'products/' .
-                                    $productCTA['usuario_id'] .
-                                    '/' .
-                                    $productCTA['nome_imagem'];
+                                if (empty($productCTA['s3_path'])) {
+                                    $productCTA['image'] =
+                                        CDN_BASE_URL .
+                                        'products/' .
+                                        $productCTA['usuario_id'] .
+                                        '/' .
+                                        $productCTA['nome_imagem'];
+                                } else {
+                                    $productCTA['image'] =
+                                        CDN_BASE_URL .
+                                        $productCTA['s3_path'];
+                                }
                             }
                         ?>
 

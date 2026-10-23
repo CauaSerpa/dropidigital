@@ -1315,18 +1315,25 @@ $countScripts = 0;
                     p.related,
                     p.date_create AS imported_at,
 
-                    (
-                        SELECT i.nome_imagem
-                        FROM imagens i
-                        WHERE i.usuario_id = p.id
-                        ORDER BY i.id ASC
-                        LIMIT 1
-                    ) AS product_image
+                    img.nome_imagem AS product_image,
+                    img.s3_path
 
                 FROM tb_product_import_job_products jip
 
                 INNER JOIN tb_products p
                     ON p.id = jip.product_id
+
+                LEFT JOIN (
+                    SELECT
+                        usuario_id,
+                        MIN(id) AS image_id
+                    FROM imagens
+                    GROUP BY usuario_id
+                ) first_img
+                    ON first_img.usuario_id = p.id
+
+                LEFT JOIN imagens img
+                    ON img.id = first_img.image_id
 
                 WHERE p.shop_id = ?
 
@@ -1405,9 +1412,23 @@ $countScripts = 0;
 
                                     $productId = (int) $product['id'];
 
-                                    $image = !empty($product['product_image']) 
-                                        ? CDN_BASE_URL . 'products/' . $productId . '/' . $product['product_image']
-                                        : INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg';
+                                    if (!empty($product['product_image'])) {
+                                        if (!empty($imagem['s3_path'])) {
+                                            $image =
+                                                CDN_BASE_URL .
+                                                $imagem['s3_path'];
+                                        } else {
+                                            $image =
+                                                CDN_BASE_URL .
+                                                'products/' .
+                                                $productId .
+                                                '/' .
+                                                $product['product_image'];
+                                        }
+                                    } else {
+                                        $image =
+                                            INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg';
+                                    }
 
                                     $sourceProductId =
                                         $product['source_product_id']

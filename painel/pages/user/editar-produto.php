@@ -598,9 +598,15 @@ if(!empty($id)){
 
                         // Loop através dos resultados e exibir todas as colunas
                         foreach ($imagens as $imagem) {
+                            if (!empty($imagem['s3_path'])) {
+                                $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                            } else {
+                                $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                            }
+
                             echo '
                                 <figure class="sortable-image">
-                                    <img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '">
+                                    <img src="' . $product['imagem_url'] . '">
                                     <button class="remove-image" data-image-id="' . $imagem['id'] . '"></button>
                                 </figure>';
                         }

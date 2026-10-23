@@ -279,7 +279,13 @@
                         if ($imagens) {
                             // Loop através dos resultados e exibir todas as colunas
                             foreach ($imagens as $imagem) {
-                                echo '<img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
+                                if (!empty($imagem['s3_path'])) {
+                                    $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                                } else {
+                                    $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                                }
+
+                                echo '<img src="' . $product['imagem_url'] . '" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';
                             }
                         } else {
                             echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg" alt="Capa do Produto" style="width: 38px; height: 38px; object-fit: cover;">';

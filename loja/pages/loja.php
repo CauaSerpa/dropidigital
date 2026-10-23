@@ -316,9 +316,15 @@
 
                 if ($imagens) {
                     foreach ($imagens as $imagem) {
+                        if (!empty($imagem['s3_path'])) {
+                            $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                        } else {
+                            $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                        }
+
                         echo '<div class="product-image">';
                         echo '<span class="card-discount small ' . $activeDiscount . '">' . $porcentagemDesconto . '% OFF</span>';
-                        echo '<img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '" class="card-img-top" alt="' . $product['name'] . '">';
+                        echo '<img src="' . $product['imagem_url'] . '" class="card-img-top" alt="' . $product['name'] . '">';
                         echo '</div>';
                     }
                 } else {

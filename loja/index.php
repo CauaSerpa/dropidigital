@@ -320,6 +320,14 @@
         exit;
     }
 
+    // ================================
+    // IndexNow
+    // ================================
+    if ($requestUri === '/40cd769ebab4d16adaffc7992491894a.txt') {
+        include('./40cd769ebab4d16adaffc7992491894a.txt');
+        exit;
+    }
+
     // Pesquisar Loja
     // Tabela que sera feita a consulta
     $tabela = "tb_shop";
@@ -2087,7 +2095,16 @@ $(document).ready(function() {
 
                     // Recuperar os resultados
                     $imagem = $stmt->fetch(PDO::FETCH_ASSOC);
-                    
+
+                    if (empty($imagem['nome_imagem'])) {
+                        $product['imagem_url'] = INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg';
+                    } else {
+                        if (!empty($imagem['s3_path'])) {
+                            $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                        } else {
+                            $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                        }
+                    }
         ?>
 
         <script type="application/ld+json">
@@ -2095,7 +2112,7 @@ $(document).ready(function() {
           "@context": "https://schema.org/",
           "@type": "Product",
           "name": "<?= htmlspecialchars($product['name']); ?>",
-          "image": "<?= ($imagem) ? CDN_BASE_URL . 'products/' . $product['id'] . '/' . $imagem['nome_imagem'] : INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg'; ?>",
+          "image": "<?= $product['imagem_url']; ?>",
           "description": "<?= htmlspecialchars($product['description']); ?>",
           "sku": "<?= $product['sku']; ?>",
           "offers": {

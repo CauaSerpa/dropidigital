@@ -64,7 +64,8 @@
             p.name,
             p.sku,
             p.link,
-            img.nome_imagem AS product_image
+            img.nome_imagem AS product_image,
+            img.s3_path
 
         FROM tb_products p
 
@@ -106,12 +107,18 @@
             $productId = (int) $product['id'];
 
             if (!empty($product['product_image'])) {
-                $product['product_image'] =
-                    CDN_BASE_URL .
-                    'products/' .
-                    $productId .
-                    '/' .
-                    $product['product_image'];
+                if (!empty($imagem['s3_path'])) {
+                    $product['product_image'] =
+                        CDN_BASE_URL .
+                        $imagem['s3_path'];
+                } else {
+                    $product['product_image'] =
+                        CDN_BASE_URL .
+                        'products/' .
+                        $productId .
+                        '/' .
+                        $product['product_image'];
+                }
             } else {
                 $product['product_image'] =
                     INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg';

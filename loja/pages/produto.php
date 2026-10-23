@@ -297,9 +297,15 @@
                         foreach ($imagens as $imagem) {
                             // Verifica se é o primeiro elemento
                             $class = ($index === 1) ? 'thumbnail active' : 'thumbnail';
-    
-                            echo '<div class="' . $class . '" data-index="' . $index . '" onclick="showImage(`' . CDN_BASE_URL . 'products/' . $product['id'] . '/' . $imagem['nome_imagem'] . '`, this)">';
-                            echo '<img src="' . CDN_BASE_URL . 'products/' . $product['id'] . '/' . $imagem['nome_imagem'] . '" alt="' . $imagem['nome_imagem'] . '">';
+
+                            if (empty($imagem['s3_path'])) {
+                                $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                            } else {
+                                $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                            }
+
+                            echo '<div class="' . $class . '" data-index="' . $index . '" onclick="showImage(`' . $product['imagem_url'] . '`, this)">';
+                            echo '<img src="' . $product['imagem_url'] . '" alt="' . $imagem['nome_imagem'] . '">';
                             echo '</div>';
     
                             // Incrementa o contador de índice
@@ -309,8 +315,8 @@
                         // Verifica se é o primeiro elemento
                         $class = ($index === 1) ? 'thumbnail active' : 'thumbnail';
     
-                        echo '<div class="' . $class . '" data-index="' . $index . '" onclick="showImage(`' . CDN_BASE_URL . 'products/no-image.jpg`, this)">';
-                        echo '<img src="' . CDN_BASE_URL . 'products/no-image.jpg">';
+                        echo '<div class="' . $class . '" data-index="' . $index . '" onclick="showImage(`' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg`, this)">';
+                        echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg">';
                         echo '</div>';
 
                         // Incrementa o contador de índice
@@ -334,9 +340,15 @@
                         $imagem = $stmt->fetch(PDO::FETCH_ASSOC);
 
                         if ($imagem) {
-                            echo '<img id="preview-image" src="' . CDN_BASE_URL . 'products/' . $product['id'] . '/' . $imagem['nome_imagem'] . '" alt="' . $imagem['nome_imagem'] . '">';
+                            if (empty($imagem['s3_path'])) {
+                                $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                            } else {
+                                $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                            }
+
+                            echo '<img id="preview-image" src="' . $product['imagem_url'] . '" alt="' . $imagem['nome_imagem'] . '">';
                         } else {
-                            echo '<img id="preview-image" src="' . CDN_BASE_URL . 'products/no-image.jpg" alt="Imagem de visualização">';
+                            echo '<img id="preview-image" src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg" alt="Imagem de visualização">';
                         }
                     ?>
                 </div>
@@ -791,9 +803,15 @@
 
                     if ($images) {
                         foreach ($images as $image) {
+                            if (!empty($imagem['s3_path'])) {
+                                $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                            } else {
+                                $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                            }
+
                             echo '<div class="product-image">';
                             echo '<span class="card-discount small ' . $activeDiscount . '">' . $porcentagemDesconto . '% OFF</span>';
-                            echo '<img src="' . CDN_BASE_URL . 'products/' . $image['usuario_id'] . '/' . $image['nome_imagem'] . '" class="card-img-top" alt="' . $related_product['name'] . '">';
+                            echo '<img src="' . $product['imagem_url'] . '" class="card-img-top" alt="' . $related_product['name'] . '">';
                             echo '</div>';
                         }
                     } else {
@@ -873,9 +891,15 @@
 
                     if ($imagens) {
                         foreach ($imagens as $imagem) {
+                            if (!empty($imagem['s3_path'])) {
+                                $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
+                            } else {
+                                $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
+                            }
+
                             echo '<div class="product-image">';
                             echo '<span class="card-discount small ' . $activeDiscount . '">' . $porcentagemDesconto . '% OFF</span>';
-                            echo '<img src="' . CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'] . '" class="card-img-top" alt="' . $related_product['name'] . '">';
+                            echo '<img src="' . $product['imagem_url'] . '" class="card-img-top" alt="' . $related_product['name'] . '">';
                             echo '</div>';
                         }
                     } else {
