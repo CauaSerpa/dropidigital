@@ -3,6 +3,18 @@
     ob_start();
     include_once('../../config.php');
 
+    $shopId = filter_var(
+        $_SESSION['shop_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (!$shopId || $shopId <= 0) {
+        http_response_code(403);
+        exit('Sessão de loja inválida.');
+    }
+
+    require_once __DIR__ . '/indexnow/App/IndexNowService.php';
+
     require dirname(dirname(__DIR__)) . '/vendor/autoload.php';
 
     use Aws\S3\S3Client;
@@ -196,52 +208,25 @@
         
         
         
-        
-        // Consulta SQL para obter o domínio da loja
-        $sql = "SELECT * FROM tb_domains WHERE shop_id = :shop_id LIMIT 1";
-        $stmt = $conn_pdo->prepare($sql);
-        $stmt->bindParam(':shop_id', $dados['shop_id']);
-        $stmt->execute();
-        $domains = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
-        $urlList = [];
-        
-        // Gera as URLs completas para cada domínio da loja
-        foreach ($domains as $d) {
-            // Monta a URL completa (ajuste conforme o slug do produto)
-            $fullUrl = "https://" . $d['subdomain'] . "." . $d['domain'] . "/" . $dados['seo_link'];
-            $urlList[] = $fullUrl;
+
+        // ----------------------------------------------------------
+        // IndexNow
+        // ----------------------------------------------------------
+        try {
+            IndexNowService::enqueueUrl(
+                $conn_pdo,
+                (int) $shopId,
+                (string) $dados['seo_link'],
+                'created'
+            );
+        } catch (Throwable $e) {
+            error_log(
+                'IndexNow: falha ao enfileirar produto criado. ' .
+                'shop_id=' . (int) $shopId .
+                '; product_id=' . (int) $ultimo_id .
+                '; erro=' . $e->getMessage()
+            );
         }
-        
-        // Chave IndexNow (deve estar hospedada no domínio principal ou subdomínio)
-        $indexnow_key = "40cd769ebab4d16adaffc7992491894a";
-        
-        // Endpoint do IndexNow (Bing centralizado)
-        $indexnow_endpoint = "https://api.indexnow.org/indexnow";
-        
-        // Monta o payload
-        $payload = json_encode([
-            "host" => parse_url($urlList[0], PHP_URL_HOST), // usa o host da primeira URL
-            "key" => $indexnow_key,
-            "urlList" => $urlList
-        ]);
-        
-        // Envia a requisição
-        $ch = curl_init($indexnow_endpoint);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        
-        // Log para monitoramento
-        file_put_contents(
-            "../indexnow/indexnow_log.txt",
-            date('Y-m-d H:i:s') . " - Produto ID $ultimo_id enviado. HTTP: $httpCode. Resposta: $response. URLs: " . implode(", ", $urlList) . "\n",
-            FILE_APPEND
-        );
         
         
         

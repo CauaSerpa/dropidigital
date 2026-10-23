@@ -1067,7 +1067,7 @@
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>criar-depoimento" class="<?php activeSidebarLink('criar-depoimento'); ?>">Criar Depoimento</a></li>
                 </ul>
             </li>
-            <li class="<?php activeSidebarLink('configurar-dominio'); ?> <?php activeSidebarLink('email-profissional'); ?> <?php showSidebarLinks('configurar-dominio'); ?> <?php showSidebarLinks('email-profissional'); ?>">
+            <li class="<?php activeSidebarLink('configurar-dominio'); ?> <?php activeSidebarLink('sitemap'); ?> <?php activeSidebarLink('email-profissional'); ?> <?php showSidebarLinks('configurar-dominio'); ?> <?php showSidebarLinks('sitemap'); ?> <?php showSidebarLinks('email-profissional'); ?>">
                 <div class="iocn-link">
                         <p>
                             <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>configurar-dominio" class="sidebar_link">
@@ -1080,6 +1080,7 @@
                 <ul class="sub-menu">
                     <li><a class="link_name" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>configurar-dominio">Domínio</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>configurar-dominio" class="<?php activeSidebarLink('configurar-dominio'); ?>">Configurar</a></li>
+                    <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>sitemap" class="<?php activeSidebarLink('sitemap'); ?>">Sitemap e IndexNow</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>email-profissional" class="<?php activeSidebarLink('email-profissional'); ?>">Conf. E-mail profissional</a></li>
                 </ul>
             </li>

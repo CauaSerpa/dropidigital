@@ -3,6 +3,18 @@
     ob_start();
     include_once('../../config.php');
 
+    $shopId = filter_var(
+        $_SESSION['shop_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (!$shopId || $shopId <= 0) {
+        http_response_code(403);
+        exit('Sessão de loja inválida.');
+    }
+
+    require_once __DIR__ . '/indexnow/App/IndexNowService.php';
+
     require dirname(dirname(__DIR__)) . '/vendor/autoload.php';
 
     use Aws\S3\S3Client;
@@ -115,12 +127,51 @@
     // Formata o objeto DateTime como uma string
     $datetimeFormatted = $datetime->format('Y-m-d H:i:s');
 
+
+
+    $productId = filter_var(
+        $dados['id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (!$productId || $productId <= 0) {
+        $_SESSION['msgcad'] = "<p class='red'>Produto inválido.</p>";
+        header("Location: " . INCLUDE_PATH_DASHBOARD . "produtos");
+        exit;
+    }
+
+    $stmtOldProduct = $conn_pdo->prepare("
+        SELECT id, shop_id, link, status
+        FROM tb_products
+        WHERE id = :id
+        AND shop_id = :shop_id
+        LIMIT 1
+    ");
+
+    $stmtOldProduct->execute([
+        ':id' => $productId,
+        ':shop_id' => $shopId,
+    ]);
+
+    $oldProduct = $stmtOldProduct->fetch(PDO::FETCH_ASSOC);
+
+    if (!$oldProduct) {
+        $_SESSION['msgcad'] = "<p class='red'>Produto não encontrado.</p>";
+        header("Location: " . INCLUDE_PATH_DASHBOARD . "produtos");
+        exit;
+    }
+
+    $oldLink = (string) $oldProduct['link'];
+    $oldStatus = (int) $oldProduct['status'];
+
+
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         //Tabela que será solicitada
         $tabela = 'tb_products';
 
         // Edita o produto no banco de dados da loja
-        $sql = "UPDATE $tabela SET status = :status, emphasis = :emphasis, language = :language, name = :name, price = :price, without_price = :without_price, discount = :discount, video = :video, description = :description, sku = :sku, button_type = :button_type, redirect_link = :redirect_link, iframe = :iframe, product_mode_related = :product_mode_related, seo_name = :seo_name, link = :link, seo_description = :seo_description, last_modification = :last_modification WHERE id = :id";
+        $sql = "UPDATE $tabela SET status = :status, emphasis = :emphasis, language = :language, name = :name, price = :price, without_price = :without_price, discount = :discount, video = :video, description = :description, sku = :sku, button_type = :button_type, redirect_link = :redirect_link, iframe = :iframe, product_mode_related = :product_mode_related, seo_name = :seo_name, link = :link, seo_description = :seo_description, last_modification = :last_modification WHERE id = :id AND shop_id = :shop_id";
         $stmt = $conn_pdo->prepare($sql);
 
         // Substituir os links pelos valores do formulário
@@ -144,7 +195,8 @@
         $stmt->bindParam(':last_modification', $datetimeFormatted);
 
         // Id que sera editado
-        $stmt->bindParam(':id', $dados['id']);
+        $stmt->bindValue(':id', $productId, PDO::PARAM_INT);
+        $stmt->bindValue(':shop_id', $shopId, PDO::PARAM_INT);
 
         $stmt->execute();
 
@@ -200,6 +252,111 @@
                 ]);
             }
         }
+
+
+
+
+
+        // ----------------------------------------------------------
+        // IndexNow
+        // ----------------------------------------------------------
+        try {
+            // Busca os dados efetivamente gravados no banco.
+            $stmtCurrentProduct = $conn_pdo->prepare("
+                SELECT link, status
+                FROM tb_products
+                WHERE id = :id
+                AND shop_id = :shop_id
+                LIMIT 1
+            ");
+
+            $stmtCurrentProduct->execute([
+                ':id' => $productId,
+                ':shop_id' => $shopId,
+            ]);
+
+            $currentProduct = $stmtCurrentProduct->fetch(PDO::FETCH_ASSOC);
+
+            if ($currentProduct) {
+                $newLink = (string) $currentProduct['link'];
+                $newStatus = (int) $currentProduct['status'];
+
+                // Se o produto estava publicado e mudou de slug,
+                // notifica a URL anterior para que seja revisitada.
+                if (
+                    $oldStatus === 1 &&
+                    $oldLink !== '' &&
+                    $oldLink !== $newLink
+                ) {
+                    try {
+                        IndexNowService::enqueueUrl(
+                            $conn_pdo,
+                            (int) $shopId,
+                            $oldLink,
+                            'deleted'
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            'IndexNow: falha ao enfileirar URL antiga. ' .
+                            'product_id=' . (int) $productId .
+                            '; erro=' . $e->getMessage()
+                        );
+                    }
+                }
+
+                // Se estava publicado e foi desativado, notifica
+                // a URL que deixou de estar disponível.
+                if (
+                    $oldStatus === 1 &&
+                    $newStatus !== 1 &&
+                    $oldLink !== '' &&
+                    $oldLink === $newLink
+                ) {
+                    try {
+                        IndexNowService::enqueueUrl(
+                            $conn_pdo,
+                            (int) $shopId,
+                            $oldLink,
+                            'deleted'
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            'IndexNow: falha ao notificar produto desativado. ' .
+                            'product_id=' . (int) $productId .
+                            '; erro=' . $e->getMessage()
+                        );
+                    }
+                }
+
+                // Notifica a URL nova ou atualizada somente se
+                // o produto estiver publicado.
+                if ($newStatus === 1 && $newLink !== '') {
+                    try {
+                        IndexNowService::enqueueUrl(
+                            $conn_pdo,
+                            (int) $shopId,
+                            $newLink,
+                            'updated'
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            'IndexNow: falha ao enfileirar URL atualizada. ' .
+                            'product_id=' . (int) $productId .
+                            '; erro=' . $e->getMessage()
+                        );
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            // O IndexNow nunca deve impedir a conclusão da edição.
+            error_log(
+                'IndexNow: falha ao consultar produto após edição. ' .
+                'product_id=' . (int) $productId .
+                '; erro=' . $e->getMessage()
+            );
+        }
+
+
 
 
 
