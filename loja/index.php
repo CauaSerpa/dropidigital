@@ -2043,7 +2043,7 @@ $(document).ready(function() {
                     $offset = ($paginaAtual - 1) * $limite;
 
                     $sql = "
-                        SELECT id, name, price, discount, link, without_price
+                        SELECT id, language, name, price, discount, link, without_price
                         FROM tb_products
                         WHERE name LIKE :search_query
                         AND shop_id = :shop_id

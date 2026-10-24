@@ -169,6 +169,7 @@
                     $sql = "
                         SELECT
                             p.id,
+                            p.language,
                             p.name,
                             p.price,
                             p.discount,
@@ -220,7 +221,13 @@
                         $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                         // Formatacao da moeda
-                        $currencySymbol = ($product['language'] == 'pt') ? "R$ " : "$ ";
+                        $currencySymbol = match ($product['language']) {
+                            'pt', 'pt_br' => 'R$ ',
+                            'es', 'es_mx' => '$ ',
+                            'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+                            'en', 'en_us' => '$ ',
+                            default => 'R$ ',
+                        };
 
                         // Formatação preço
                         $preco = $product['price'];

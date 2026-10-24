@@ -202,7 +202,7 @@
     // Nome da tabela para a busca
     $tabela = 'tb_products';
 
-    $sql = "SELECT id, name, price, discount, link, without_price FROM $tabela WHERE shop_id = :shop_id AND status = :status AND emphasis = :emphasis";
+    $sql = "SELECT id, language, name, price, discount, link, without_price FROM $tabela WHERE shop_id = :shop_id AND status = :status AND emphasis = :emphasis";
     
     if ($languageSegment == 'en/' || $languageSegment == 'de/' || $languageSegment == 'pt/') {
         $sql .= " AND language = :language";
@@ -267,7 +267,13 @@
                 $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                 // Formatacao da moeda
-                $currencySymbol = ($product['language'] == 'pt') ? "R$ " : "$ ";
+                $currencySymbol = match ($product['language']) {
+                    'pt', 'pt_br' => 'R$ ',
+                    'es', 'es_mx' => '$ ',
+                    'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+                    'en', 'en_us' => '$ ',
+                    default => 'R$ ',
+                };
 
                 // Formatação preço
                 $preco = $product['price'];

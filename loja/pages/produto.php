@@ -411,9 +411,17 @@
             ?>
             
             <?php
+                // Formatacao da moeda
+                $currencySymbol = match ($product['language']) {
+                    'pt', 'pt_br' => 'R$ ',
+                    'es', 'es_mx' => '$ ',
+                    'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+                    'en', 'en_us' => '$ ',
+                    default => 'R$ ',
+                };
+
                 // Formatação preço
                 $preco = $product['price'];
-                $currencySymbol = ($product['language'] == 'pt') ? "R$ " : "$ ";
 
                 // Transforma o número no formato "R$ 149,90"
                 $price = $currencySymbol . number_format($preco, 2, ",", ".");
@@ -766,9 +774,17 @@
                     $stmt_images->execute();
                     $images = $stmt_images->fetchAll(PDO::FETCH_ASSOC);
 
+                    // Formatacao da moeda
+                    $currencySymbol = match ($product['language']) {
+                        'pt', 'pt_br' => 'R$ ',
+                        'es', 'es_mx' => '$ ',
+                        'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+                        'en', 'en_us' => '$ ',
+                        default => 'R$ ',
+                    };
+
                     // Formatação de preço
                     $preco = $related_product['price'];
-                    $currencySymbol = ($related_product['language'] == 'pt') ? "R$ " : "$ ";
                     $price = $currencySymbol . number_format($preco, 2, ",", ".");
                     $desconto = $related_product['discount'];
                     $discount = $currencySymbol . number_format($desconto, 2, ",", ".");
@@ -844,9 +860,17 @@
                     // Recuperar os resultados
                     $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+                    // Formatacao da moeda
+                    $currencySymbol = match ($product['language']) {
+                        'pt', 'pt_br' => 'R$ ',
+                        'es', 'es_mx' => '$ ',
+                        'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+                        'en', 'en_us' => '$ ',
+                        default => 'R$ ',
+                    };
+
                     // Formatação preço
                     $preco = $related_product['price'];
-                    $currencySymbol = ($related_product['language'] == 'pt') ? "R$ " : "$ ";
 
                     // Transforma o número no formato "R$ 149,90"
                     $price = $currencySymbol . number_format($preco, 2, ",", ".");
