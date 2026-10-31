@@ -252,6 +252,45 @@
         color: #fff;
     }
 </style>
+<style>
+    .product-rating {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+        margin-bottom: 12px;
+    }
+
+    .product-rating-stars {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        color: #f5a623;
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    .product-rating-stars i {
+        line-height: 1;
+    }
+
+    .product-rating-score {
+        font-size: 14px;
+        font-weight: 600;
+        color: #333;
+    }
+
+    .product-rating-sales {
+        font-size: 13px;
+        color: #6c757d;
+    }
+
+    .product-rating-separator {
+        color: #c5c5c5;
+        font-size: 13px;
+    }
+</style>
 <div class="container" style="margin-top: <?php echo ($top_highlight_bar == 1) ? "186.39px" : "154.39px"; ?>;">
     <div class="row p-4">
         <nav class="mb-2" aria-label="breadcrumb">
@@ -409,6 +448,52 @@
                     echo "<br>";
                 }
             ?>
+
+            <?php
+    $rating = max(0, min(5, (float) ($product['rating'] ?? 0)));
+    $salesVolume = (int) ($product['sales_volume'] ?? 0);
+
+    if ($rating > 0):
+
+        $fullStars = (int) floor($rating);
+        $hasHalfStar = ($rating - $fullStars) >= 0.5;
+        $emptyStars = 5 - $fullStars - ($hasHalfStar ? 1 : 0);
+?>
+
+<div class="product-rating">
+
+    <span class="product-rating-score">
+        <?= number_format($rating, 1, ',', '.') ?>
+    </span>
+
+    <span
+        class="product-rating-stars"
+        aria-label="Avaliação <?= number_format($rating, 1, ',', '.') ?> de 5"
+    >
+        <?php for ($i = 0; $i < $fullStars; $i++): ?>
+            <i class="bx bxs-star"></i>
+        <?php endfor; ?>
+
+        <?php if ($hasHalfStar): ?>
+            <i class="bx bxs-star-half"></i>
+        <?php endif; ?>
+
+        <?php for ($i = 0; $i < $emptyStars; $i++): ?>
+            <i class="bx bx-star"></i>
+        <?php endfor; ?>
+    </span>
+
+    <?php if ($salesVolume > 0): ?>
+        <span class="product-rating-separator">|</span>
+
+        <span class="product-rating-sales">
+            <?= number_format($salesVolume, 0, ',', '.') ?> vendidos
+        </span>
+    <?php endif; ?>
+
+</div>
+
+<?php endif; ?>
             
             <?php
                 // Formatacao da moeda
