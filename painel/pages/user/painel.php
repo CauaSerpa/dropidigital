@@ -2039,7 +2039,7 @@
 
 
 <div class="card__container row g-3 mb-4">
-    <div class="card__box shop__info col-sm-12 <?= (in_array($shop_id, [1, 2, 25, 61, 142])) ? "col-lg-7" : "col-lg-12" ?>">
+    <div class="card__box shop__info col-sm-12 <?= (in_array($shop_id, [1, 2, 25, 61, 142])) ? "col-lg-8" : "col-lg-12" ?>">
         <div class="card grid p-0">
             <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between p-4 pb-2">
                 <h3 class="title h5 fw-semibold mb-0">Produtos Cadastrados</h3>
@@ -2266,12 +2266,30 @@
             SELECT COUNT(*)
             FROM tb_articles
             WHERE shop_id = :shop_id
-            AND source_type = 'product_ai'
+            AND source_type = 'category_ai'
         ");
         $stmt->bindValue(':shop_id', (int) $shop_id, PDO::PARAM_INT);
         $stmt->execute();
 
         $processedArticlesAI = (int) $stmt->fetchColumn();
+
+        // Descrições de categorias concluídas pela IA.
+        $stmt = $conn_pdo->prepare("
+            SELECT COUNT(*)
+            FROM tb_categories
+            WHERE shop_id = :shop_id
+            AND ai_status = 'done'
+        ");
+
+        $stmt->bindValue(
+            ':shop_id',
+            (int) $shop_id,
+            PDO::PARAM_INT
+        );
+
+        $stmt->execute();
+
+        $processedCategoriesAI = (int) $stmt->fetchColumn();
 
         // Percentuais de processamento.
         $processedProductsPercentAI = $totalProductsAI > 0
@@ -2286,6 +2304,16 @@
             ))
             : 0;
 
+        $processedCategoriesPercentAI = $totalCategoriesAI > 0
+            ? min(
+                100,
+                round(
+                    ($processedCategoriesAI / $totalCategoriesAI) * 100,
+                    1
+                )
+            )
+            : 0;
+
         // Evita exibir números de processamento superiores
         // ao total de produtos cadastrados.
         $processedProductsAI = min(
@@ -2293,17 +2321,10 @@
             $totalProductsAI
         );
 
-        // Descrições de categorias geradas por IA
-        // Temporariamente zerado até a implementação do ai_status
-        $processedCategoriesAI = 0;
-        $processedCategoriesPercentAI = 0;
-
-        if ($totalCategoriesAI > 0) {
-            $processedCategoriesPercentAI = round(
-                ($processedCategoriesAI / $totalCategoriesAI) * 100,
-                1
-            );
-        }
+        $processedCategoriesAI = min(
+            $processedCategoriesAI,
+            $totalCategoriesAI
+        );
 
         // Identificador exclusivo para os estilos deste widget.
         $aiWidgetId = 'ai-content-widget-' . (int) $shop_id;
@@ -2367,7 +2388,7 @@
 
     <div
         id="<?= htmlspecialchars($aiWidgetId, ENT_QUOTES, 'UTF-8'); ?>"
-        class="card__box shop__info col-sm-12 col-lg-5 ai-content-widget"
+        class="card__box shop__info col-sm-12 col-lg-4 ai-content-widget"
     >
         <div class="card grid">
 
@@ -2393,57 +2414,10 @@
 
             <div class="row g-3 mb-4">
 
-                <div class="col-4">
+                <div class="col-6">
                     <div class="border rounded-3 p-3 h-100">
                         <p class="text-muted small mb-1">
-                            Produtos processados
-                        </p>
-
-                        <h4 class="ai-widget-stat">
-                            <?= number_format(
-                                $processedProductsAI,
-                                0,
-                                ',',
-                                '.'
-                            ); ?>
-                        </h4>
-
-                        <span class="ai-widget-muted">
-                            de <?= number_format(
-                                $totalProductsAI,
-                                0,
-                                ',',
-                                '.'
-                            ); ?> produtos
-                        </span>
-                    </div>
-                </div>
-
-                <div class="col-4">
-                    <div class="border rounded-3 p-3 h-100">
-                        <p class="text-muted small mb-1">
-                            Artigos gerados
-                        </p>
-
-                        <h4 class="ai-widget-stat">
-                            <?= number_format(
-                                $processedArticlesAI,
-                                0,
-                                ',',
-                                '.'
-                            ); ?>
-                        </h4>
-
-                        <span class="ai-widget-muted">
-                            <?= $processedArticlesPercentAI; ?>% do total de produtos
-                        </span>
-                    </div>
-                </div>
-
-                <div class="col-4">
-                    <div class="border rounded-3 p-3 h-100">
-                        <p class="text-muted small mb-1">
-                            Categorias processados
+                            Categorias
                         </p>
 
                         <h4 class="ai-widget-stat">
@@ -2466,77 +2440,35 @@
                     </div>
                 </div>
 
-            </div>
+                <div class="col-6">
+                    <div class="border rounded-3 p-3 h-100">
+                        <p class="text-muted small mb-1">
+                            Produtos
+                        </p>
 
-            <div class="mb-3">
+                        <h4 class="ai-widget-stat">
+                            <?= number_format(
+                                $processedProductsAI,
+                                0,
+                                ',',
+                                '.'
+                            ); ?>
+                        </h4>
 
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="fw-semibold small">
-                        Descrições de produtos
-                    </span>
-
-                    <span class="text-muted small">
-                        <?= number_format($processedProductsAI, 0, ',', '.'); ?>
-                        /
-                        <?= number_format($totalProductsAI, 0, ',', '.'); ?>
-                    </span>
+                        <span class="ai-widget-muted">
+                            de <?= number_format(
+                                $totalProductsAI,
+                                0,
+                                ',',
+                                '.'
+                            ); ?> produtos
+                        </span>
+                    </div>
                 </div>
-
-                <div
-                    class="ai-widget-progress"
-                    role="progressbar"
-                    aria-label="Produtos com descrição gerada por IA"
-                    aria-valuenow="<?= $processedProductsPercentAI; ?>"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                >
-                    <div
-                        class="ai-widget-progress-fill"
-                        style="width: <?= $processedProductsPercentAI; ?>%;"
-                    ></div>
-                </div>
-
-                <p class="ai-widget-muted mt-1 mb-0">
-                    <?= $processedProductsPercentAI; ?>% dos produtos processados
-                </p>
 
             </div>
 
             <div class="mb-3">
-
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="fw-semibold small">
-                        Artigos gerados
-                    </span>
-
-                    <span class="text-muted small">
-                        <?= number_format($processedArticlesAI, 0, ',', '.'); ?>
-                        /
-                        <?= number_format($totalProductsAI, 0, ',', '.'); ?>
-                    </span>
-                </div>
-
-                <div
-                    class="ai-widget-progress"
-                    role="progressbar"
-                    aria-label="Artigos gerados por IA em relação ao total de produtos"
-                    aria-valuenow="<?= $processedArticlesPercentAI; ?>"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                >
-                    <div
-                        class="ai-widget-progress-fill"
-                        style="width: <?= $processedArticlesPercentAI; ?>%;"
-                    ></div>
-                </div>
-
-                <p class="ai-widget-muted mt-1 mb-0">
-                    <?= $processedArticlesPercentAI; ?>% em relação ao total de produtos
-                </p>
-
-            </div>
-
-            <div class="mb-0">
 
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="fw-semibold small">
@@ -2566,6 +2498,74 @@
 
                 <p class="ai-widget-muted mt-1 mb-0">
                     <?= $processedCategoriesPercentAI; ?>% das categorias processadas
+                </p>
+
+            </div>
+
+            <div class="mb-3">
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-semibold small">
+                        Artgos para categorias
+                    </span>
+
+                    <span class="text-muted small">
+                        <?= number_format($processedArticlesAI, 0, ',', '.'); ?>
+                        /
+                        <?= number_format($totalCategoriesAI, 0, ',', '.'); ?>
+                    </span>
+                </div>
+
+                <div
+                    class="ai-widget-progress"
+                    role="progressbar"
+                    aria-label="Artigos gerados por IA em relação ao total de categorias"
+                    aria-valuenow="<?= $processedArticlesPercentAI; ?>"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div
+                        class="ai-widget-progress-fill"
+                        style="width: <?= $processedArticlesPercentAI; ?>%;"
+                    ></div>
+                </div>
+
+                <p class="ai-widget-muted mt-1 mb-0">
+                    <?= $processedArticlesPercentAI; ?>% em relação ao total de categorias
+                </p>
+
+            </div>
+
+            <div class="mb-0">
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-semibold small">
+                        Descrições de produtos
+                    </span>
+
+                    <span class="text-muted small">
+                        <?= number_format($processedProductsAI, 0, ',', '.'); ?>
+                        /
+                        <?= number_format($totalProductsAI, 0, ',', '.'); ?>
+                    </span>
+                </div>
+
+                <div
+                    class="ai-widget-progress"
+                    role="progressbar"
+                    aria-label="Produtos com descrição gerada por IA"
+                    aria-valuenow="<?= $processedProductsPercentAI; ?>"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div
+                        class="ai-widget-progress-fill"
+                        style="width: <?= $processedProductsPercentAI; ?>%;"
+                    ></div>
+                </div>
+
+                <p class="ai-widget-muted mt-1 mb-0">
+                    <?= $processedProductsPercentAI; ?>% dos produtos processados
                 </p>
 
             </div>
