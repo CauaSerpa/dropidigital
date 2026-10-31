@@ -2024,13 +2024,16 @@ foreach ($items as $category) {
                                 >
 
                                 <span class="form-check-label">
-                                    Cadastrar categorias do Provider
+                                    <span id="saveProviderCategoriesLabel">
+                                        Cadastrar categorias do provedor
+                                    </span>
 
                                     <span
                                         class="ms-1 text-muted"
                                         data-bs-toggle="tooltip"
                                         data-bs-placement="top"
-                                        title="Cadastra automaticamente as categorias originais do Provider quando elas ainda não existirem."
+                                        id="saveProviderCategoriesTooltip"
+                                        title="Cadastra automaticamente as categorias originais do provedor quando elas ainda não existirem."
                                         style="cursor: help;"
                                     >
                                         <i class="bx bx-info-circle"></i>
@@ -2193,6 +2196,11 @@ $(document).ready(function () {
     const $brandLoading = $('#awinBrandLoading');
 
     const $saveProviderCategories = $('#save_provider_categories');
+    const $saveProviderCategoriesLabel = $('#saveProviderCategoriesLabel');
+    const $saveProviderCategoriesTooltip = $('#saveProviderCategoriesTooltip');
+
+    const $productLimit = $('#product_limit');
+    const $countOnlyNew = $('#count_only_new');
 
 
     /**
@@ -2222,29 +2230,65 @@ $(document).ready(function () {
 
         const provider = $(this).val();
 
+        // Limpa a configuração anterior ao trocar de provedor.
+        $saveProviderCategories.prop('checked', false);
+        $productLimit.val(100).removeAttr('max');
 
         if (provider === 'Awin') {
+
+            // Na Awin esta opção não é utilizada.
+            $countOnlyNew
+                .prop('checked', false)
+                .prop('disabled', true);
 
             $languageField.show();
             $brandField.show();
 
-            // Desabilita e desmarca o checkbox
-            $saveProviderCategories
-                .prop('checked', false)
-                .prop('disabled', true);
+            // Permite criar categorias usando o nome da marca.
+            $saveProviderCategories.prop('disabled', false);
+
+            $saveProviderCategoriesLabel.text(
+                'Criar categoria com nome da marca'
+            );
+
+            $saveProviderCategoriesTooltip.attr(
+                'title',
+                'Cria automaticamente uma categoria utilizando o nome da marca selecionada na Awin, caso ainda não exista.'
+            );
 
             resetAwinBrands();
 
         } else {
 
+            // Outros provedores podem utilizar esta opção.
+            $countOnlyNew.prop('disabled', false);
+
             $languageField.hide();
             $brandField.hide();
 
-            // Reabilita o checkbox
             $saveProviderCategories.prop('disabled', false);
 
-            resetAwinFields();
+            $saveProviderCategoriesLabel.text(
+                'Cadastrar categorias do provedor'
+            );
 
+            $saveProviderCategoriesTooltip.attr(
+                'title',
+                'Cadastra automaticamente as categorias originais do provedor quando elas ainda não existirem.'
+            );
+
+            resetAwinFields();
+        }
+
+        // Atualiza o tooltip do Bootstrap, caso já inicializado.
+        const tooltipElement = $saveProviderCategoriesTooltip[0];
+
+        const tooltip = bootstrap.Tooltip.getInstance(tooltipElement);
+
+        if (tooltip) {
+            tooltip.setContent({
+                '.tooltip-inner': $saveProviderCategoriesTooltip.attr('title')
+            });
         }
 
     });
@@ -2270,6 +2314,34 @@ $(document).ready(function () {
 
         loadAwinBrands(language);
 
+    });
+
+
+    /**
+     * ==========================================
+     * LIMITE MÁXIMO DE PRODUTOS
+     * ==========================================
+     */
+
+    $brand.on('change', function () {
+
+        const $selected = $(this).find(':selected');
+
+        const brandId = $(this).val();
+
+        if (!brandId) {
+            $productLimit
+                .val(100)
+                .removeAttr('max');
+
+            return;
+        }
+
+        const remaining =
+            Number($selected.data('total')) || 0;
+
+        $productLimit
+            .attr('max', remaining);
     });
 
 
@@ -2345,16 +2417,40 @@ $(document).ready(function () {
                 */
 
                 brands.forEach(function (brand) {
-                    $brand.append(
-                        $('<option>', {
-                            value: brand.brand_id,
-                            text:
-                                brand.name
-                                + ' ('
-                                + brand.products
-                                + ' produtos)'
-                        })
-                    );
+
+                    const total = Number(brand.products) || 0;
+
+                    const registered =
+                        Number(brand.registered_products) || 0;
+
+                    const remaining =
+                        Number(brand.remaining_products) || 0;
+
+                    const progress =
+                        Number(brand.progress_percentage) || 0;
+
+                    const label =
+                        brand.name
+                        + ' ('
+                        + registered.toLocaleString('pt-BR')
+                        + '/'
+                        + total.toLocaleString('pt-BR')
+                        + ' produtos)';
+
+                    const $option = $('<option>', {
+                        value: brand.brand_id,
+                        text: label
+                    });
+
+                    $option.attr({
+                        'data-total': total,
+                        'data-registered': registered,
+                        'data-remaining': remaining,
+                        'data-progress': progress
+                    });
+
+                    $brand.append($option);
+
                 });
 
                 $brand.prop(
