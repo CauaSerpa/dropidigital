@@ -701,7 +701,7 @@
                 <?php } ?>
             </div>
             <div class="right">
-                <div class="header__icon shop-link">
+                <div class="header__icon shop-link d-none d-md-block">
                     <?php
                         // Nome da tabela para a busca
                         $tabela = 'tb_domains';
@@ -1309,6 +1309,10 @@
                 justify-content: center;
                 position: relative;
                 bottom: 25px;
+            }
+
+            .fixed-whatsapp-button {
+                bottom: 60px !important;
             }
         }
     </style>

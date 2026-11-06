@@ -190,10 +190,6 @@ $countScripts = 0;
     }
 
     .sticky-actions {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        background: #f5f7fb;
         padding-top: .25rem;
         padding-bottom: .75rem;
     }
@@ -210,6 +206,22 @@ $countScripts = 0;
 
     .table-hover tbody tr:hover {
         background: #fafbfd;
+    }
+
+    /*
+     * Rensponsividade
+     */
+    @media screen and (max-width: 768px) {
+        .main {
+            padding: 0 !important;
+        }    
+
+        .sticky-actions {
+            padding-top: 1rem;
+        }
+        .card.dashboard-card.card-table {
+            max-width: calc(100vw - 2rem);
+        }
     }
 </style>
 
@@ -1348,7 +1360,7 @@ $countScripts = 0;
         ?>
 
         <!-- Últimos produtos cadastrados -->
-        <div class="card dashboard-card mb-4">
+        <div class="card dashboard-card card-table mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Últimos produtos cadastrados</span>
                 <div class="d-flex gap-2">
@@ -1561,7 +1573,7 @@ $countScripts = 0;
             $product_import_jobs = $stmt->fetchAll(PDO::FETCH_ASSOC);
         ?>
 
-        <div class="card dashboard-card">
+        <div class="card dashboard-card card-table">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Últimas execuções</span>
                 <button class="btn btn-sm btn-outline-secondary">Ver histórico completo</button>
@@ -1779,7 +1791,7 @@ $countScripts = 0;
         ?>
 
         <!-- Fontes de descoberta -->
-        <div class="card dashboard-card mb-4">
+        <div class="card dashboard-card card-table mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>Fontes de descoberta</span>
                 <div class="d-flex gap-2">

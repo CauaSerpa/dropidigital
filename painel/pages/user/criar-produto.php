@@ -423,6 +423,17 @@
     }
 </style>
 
+<style>
+    /*
+     * Rensponsividade
+     */
+    @media screen and (max-width: 768px) {
+        .tox.tox-tinymce.tox-platform-touch {
+            max-width: 76vw !important;
+        }
+    }
+</style>
+
 <!-- Modal de Categorias -->
 <div class="modal fade" id="criarCategoriasModal" tabindex="-1" role="dialog" aria-labelledby="categoriasModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
@@ -677,7 +688,7 @@
             Descrição do produto
             <label id="generate-description" class="d-flex align-items-center small" style="color: var(--green-color); cursor: pointer;"><i class='bx bxs-magic-wand me-1'></i> Gerar com IA <div class="loader ms-1 d-none"></div></label>
         </div>
-        <div class="card-body px-5 py-3">
+        <div class="card-body px-md-5 py-3">
             <label for="editor" class="form-label small">Descrição do produto</label>
             <textarea name="description" id="editor"><?php echo @$_GET['description']; ?></textarea>
         </div>
