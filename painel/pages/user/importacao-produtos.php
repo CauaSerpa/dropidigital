@@ -2441,13 +2441,43 @@ $(document).ready(function () {
                     const progress =
                         Number(brand.progress_percentage) || 0;
 
-                    const label =
-                        brand.name
-                        + ' ('
-                        + registered.toLocaleString('pt-BR')
-                        + '/'
-                        + total.toLocaleString('pt-BR')
-                        + ' produtos)';
+                    const feedCompleted =
+                        brand.feed_completed === true;
+
+                    const allProductsRegistered =
+                        brand.all_products_registered === true;
+
+                    const productsFound =
+                        Number(brand.products_found) || 0;
+
+                    let label;
+
+                    if (allProductsRegistered) {
+
+                        label =
+                            brand.name
+                            + ' (Todos os '
+                            + total.toLocaleString('pt-BR')
+                            + ' produtos cadastrados)';
+
+                    } else if (feedCompleted) {
+
+                        label =
+                            brand.name
+                            + ' (Feed completamente processado · '
+                            + registered.toLocaleString('pt-BR')
+                            + ' cadastrados)';
+
+                    } else {
+
+                        label =
+                            brand.name
+                            + ' ('
+                            + registered.toLocaleString('pt-BR')
+                            + '/'
+                            + total.toLocaleString('pt-BR')
+                            + ' produtos)';
+                    }
 
                     const $option = $('<option>', {
                         value: brand.brand_id,
@@ -2458,7 +2488,10 @@ $(document).ready(function () {
                         'data-total': total,
                         'data-registered': registered,
                         'data-remaining': remaining,
-                        'data-progress': progress
+                        'data-progress': progress,
+                        'data-feed-completed': feedCompleted ? '1' : '0',
+                        'data-all-registered': allProductsRegistered ? '1' : '0',
+                        'data-products-found': productsFound
                     });
 
                     $brand.append($option);

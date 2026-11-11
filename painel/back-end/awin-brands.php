@@ -160,7 +160,57 @@ try {
 
     /**
      * =====================================================
-     * 6. CALCULA PROGRESSO DAS MARCAS
+     * 6. BUSCA ESTADO DE CONCLUSÃO DAS MARCAS
+     * =====================================================
+     */
+
+    $completionByBrand = [];
+
+    if (!empty($brands)) {
+
+        $stmt = $conn_pdo->prepare("
+            SELECT
+                awin_brand_id,
+                completion_reason,
+                products_found
+            FROM tb_product_import_jobs
+            WHERE shop_id = :shop_id
+            AND provider = 'awin'
+            AND awin_language = :language
+            AND status = 'completed'
+            AND completion_reason IN (
+                'limit_reached',
+                'feeds_exhausted'
+            )
+            ORDER BY id DESC
+        ");
+
+        $stmt->execute([
+            ':shop_id' => $shopId,
+            ':language' => $language
+        ]);
+
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+
+            $brandId = (string) $row['awin_brand_id'];
+
+            if (isset($completionByBrand[$brandId])) {
+                continue;
+            }
+
+            $completionByBrand[$brandId] = [
+                'completion_reason' =>
+                    (string) $row['completion_reason'],
+
+                'products_found' =>
+                    (int) $row['products_found']
+            ];
+        }
+    }
+
+    /**
+     * =====================================================
+     * 7. CALCULA PROGRESSO DAS MARCAS
      * =====================================================
      */
 
@@ -186,18 +236,39 @@ try {
             )
             : 0;
 
+        $completion = $completionByBrand[$brandId] ?? null;
+
+        $completionReason = $completion
+            ? (string) $completion['completion_reason']
+            : null;
+
+        $productsFound = $completion
+            ? (int) $completion['products_found']
+            : null;
+
+        $feedCompleted =
+            $completionReason === 'feeds_exhausted';
+
+        $allProductsRegistered =
+            $total > 0
+            && $registered >= $total;
+
         $brand['registered_products'] = $registered;
-
         $brand['remaining_products'] = $remaining;
-
         $brand['progress_percentage'] = $progress;
+
+        $brand['completion_reason'] = $completionReason;
+        $brand['products_found'] = $productsFound;
+        $brand['feed_completed'] = $feedCompleted;
+        $brand['all_products_registered'] =
+            $allProductsRegistered;
     }
 
     unset($brand);
 
     /**
      * =====================================================
-     * 7. RETORNA RESULTADO JSON
+     * 8. RETORNA RESULTADO JSON
      * =====================================================
      */
 
