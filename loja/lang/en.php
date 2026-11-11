@@ -28,6 +28,7 @@ return [
     'subcategories' => 'Subcategories',
     'description' => 'Description',
     'category_faq' => 'Category FAQ',
+    'read_more' => 'View full description',
 
     // Product
     'share' => 'Share',

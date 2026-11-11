@@ -76,54 +76,52 @@
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
-            
+
             <!-- Descrição da categoria (opcional) -->
-            <?php if (!empty($category['description'])): ?>
-                <div class="mb-3">
+            <?php
+                // Descrição completa da categoria
+                $categoryDescription = trim($category['description'] ?? '');
+
+                // Gerar resumo sem tags HTML
+                $descriptionText = trim(
+                    preg_replace('/\s+/u', ' ', strip_tags($categoryDescription))
+                );
+
+                // Limite de palavras do resumo lateral
+                $descriptionWordLimit = 35;
+
+                $descriptionWords = preg_split('/\s+/u', $descriptionText, -1, PREG_SPLIT_NO_EMPTY);
+
+                $descriptionTruncated = count($descriptionWords) > $descriptionWordLimit;
+
+                $descriptionSummary = implode(
+                    ' ',
+                    array_slice($descriptionWords, 0, $descriptionWordLimit)
+                );
+
+                if ($descriptionTruncated) {
+                    $descriptionSummary .= '...';
+                }
+            ?>
+
+            <!-- Resumo da categoria -->
+            <?php if (!empty($categoryDescription)): ?>
+                <div class="category-description-summary mb-4">
                     <h5><?= __('description') ?></h5>
-                    <p><?= nl2br($category['description']); ?></p>
+
+                    <p class="small text-body-secondary mb-2">
+                        <?= htmlspecialchars($descriptionSummary, ENT_QUOTES, 'UTF-8'); ?>
+                    </p>
+
+                    <?php if ($descriptionTruncated): ?>
+                        <a href="#category-full-description" class="small fw-semibold text-decoration-none">
+                            <?= __('read_more') ?>
+                            <i class="bi bi-arrow-down ms-1"></i>
+                        </a>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
-            
-            <!--Listar FAQ-->
-            <?php
-                $sqlFaq = "SELECT id, question, answer 
-                           FROM tb_category_faqs 
-                           WHERE category_id = :category_id 
-                           ORDER BY position ASC";
 
-                $stmtFaq = $conn_pdo->prepare($sqlFaq);
-                $stmtFaq->bindParam(':category_id', $category['id'], PDO::PARAM_INT);
-                $stmtFaq->execute();
-                $faqs = $stmtFaq->fetchAll(PDO::FETCH_ASSOC);
-            ?>
-            <div>
-                <?php if (!empty($faqs)): ?>
-                    <h5 class="mb-3"><?= __('category_faq') ?></h5>
-                    
-                    <div class="accordion" id="accordionFaq">
-                        <?php foreach ($faqs as $index => $faq): ?>
-                            <div class="accordion-item">
-                                <h2 class="accordion-header" id="heading<?= $faq['id']; ?>">
-                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                        data-bs-target="#collapse<?= $faq['id']; ?>" aria-expanded="false"
-                                        aria-controls="collapse<?= $faq['id']; ?>">
-                                        <?= htmlspecialchars($faq['question']); ?>
-                                    </button>
-                                </h2>
-        
-                                <div id="collapse<?= $faq['id']; ?>" class="accordion-collapse collapse"
-                                    aria-labelledby="heading<?= $faq['id']; ?>" data-bs-parent="#accordionFaq">
-                                    <div class="accordion-body">
-                                        <?= nl2br(htmlspecialchars($faq['answer'])); ?>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-            
         </div>
         <div class="col-sm-9">
             <div class="row g-3">
@@ -308,7 +306,7 @@
                 ?>
             </div>
         </div>
-        
+
         <?php if ($totalPaginas > 1): ?>
         <style>
             .line {
@@ -404,6 +402,73 @@
             </ul>
         </nav>
         <?php endif; ?>
-        
+
+        <!--Listar FAQ-->
+        <?php
+            $sqlFaq = "SELECT id, question, answer 
+                        FROM tb_category_faqs 
+                        WHERE category_id = :category_id 
+                        ORDER BY position ASC";
+
+            $stmtFaq = $conn_pdo->prepare($sqlFaq);
+            $stmtFaq->bindParam(':category_id', $category['id'], PDO::PARAM_INT);
+            $stmtFaq->execute();
+            $faqs = $stmtFaq->fetchAll(PDO::FETCH_ASSOC);
+        ?>
+
+        <!-- Conteúdo SEO completo da categoria -->
+        <?php if (!empty($categoryDescription) || !empty($faqs)): ?>
+
+            <hr class="my-4">
+
+            <section class="col-12 category-seo-content">
+
+                <?php if (!empty($categoryDescription)): ?>
+                    <div id="category-full-description" class="category-full-description mb-5">
+                        <?= $categoryDescription; ?>
+                    </div>
+                <?php endif; ?>
+
+                <?php if (!empty($faqs)): ?>
+                    <div class="category-faq mb-4">
+                        <h2 class="h4 fw-semibold mb-4">
+                            <?= __('category_faq') ?>
+                        </h2>
+
+                        <div class="accordion" id="accordionFaq">
+                            <?php foreach ($faqs as $faq): ?>
+                                <div class="accordion-item">
+                                    <h3 class="accordion-header" id="heading<?= (int)$faq['id']; ?>">
+                                        <button
+                                            class="accordion-button collapsed"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#collapse<?= (int)$faq['id']; ?>"
+                                            aria-expanded="false"
+                                            aria-controls="collapse<?= (int)$faq['id']; ?>"
+                                        >
+                                            <?= htmlspecialchars($faq['question'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </button>
+                                    </h3>
+
+                                    <div
+                                        id="collapse<?= (int)$faq['id']; ?>"
+                                        class="accordion-collapse collapse"
+                                        aria-labelledby="heading<?= (int)$faq['id']; ?>"
+                                        data-bs-parent="#accordionFaq"
+                                    >
+                                        <div class="accordion-body">
+                                            <?= nl2br(htmlspecialchars($faq['answer'], ENT_QUOTES, 'UTF-8')); ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+            </section>
+        <?php endif; ?>
+
     </div>
 </div>

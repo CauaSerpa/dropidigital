@@ -28,6 +28,7 @@ return [
     'subcategories' => 'Subcategorías',
     'description' => 'Descripción',
     'category_faq' => 'Preguntas frecuentes de la categoría',
+    'read_more' => 'Ver descripción completa',
 
     // Product
     'share' => 'Compartir',
