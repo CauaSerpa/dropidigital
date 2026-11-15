@@ -1,30 +1,128 @@
 <?php
-$shop_id = $id;
 
-//Apagar Card
-$id = filter_input(INPUT_GET, 'id', FILTER_SANITIZE_NUMBER_INT);
+$shop_id = (int) $id;
 
-if(!empty($id)){
-    // Tabela que sera feita a consulta
+$article_id = filter_input(
+    INPUT_GET,
+    'id',
+    FILTER_VALIDATE_INT
+);
+
+if (!empty($article_id)) {
+
     $tabela = "tb_articles";
 
-    // Consulta SQL
-    $sql = "SELECT * FROM $tabela WHERE id = :id";
+    /*
+     * Busca o artigo garantindo que pertence à loja atual
+     */
+    $sql = "
+        SELECT *
+        FROM $tabela
+        WHERE id = :id
+        AND shop_id = :shop_id
+        LIMIT 1
+    ";
 
-    // Preparar a consulta
     $stmt = $conn_pdo->prepare($sql);
 
-    // Vincular o valor do parâmetro
-    $stmt->bindParam(':id', $id, PDO::PARAM_INT);
+    $stmt->bindValue(
+        ':id',
+        $article_id,
+        PDO::PARAM_INT
+    );
 
-    // Executar a consulta
+    $stmt->bindValue(
+        ':shop_id',
+        $shop_id,
+        PDO::PARAM_INT
+    );
+
     $stmt->execute();
 
-    // Obter o resultado como um array associativo
     $article = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // Verificar se o resultado foi encontrado
     if ($article) {
+
+        /*
+         * Busca todos os produtos vinculados ao artigo
+         */
+        $stmtProducts = $conn_pdo->prepare("
+            SELECT
+                p.id,
+                p.name
+            FROM tb_article_products ap
+            INNER JOIN tb_products p
+                ON p.id = ap.product_id
+            WHERE ap.article_id = :article_id
+            AND p.shop_id = :shop_id
+            ORDER BY p.name ASC
+        ");
+
+        $stmtProducts->bindValue(
+            ':article_id',
+            $article['id'],
+            PDO::PARAM_INT
+        );
+
+        $stmtProducts->bindValue(
+            ':shop_id',
+            $shop_id,
+            PDO::PARAM_INT
+        );
+
+        $stmtProducts->execute();
+
+        $productsSelected =
+            $stmtProducts->fetchAll(PDO::FETCH_ASSOC);
+
+
+        /*
+         * Busca a categoria vinculada ao artigo
+         */
+        $categorySelected = null;
+
+        if (!empty($article['category_id'])) {
+
+            $stmtCategory = $conn_pdo->prepare("
+                SELECT
+                    id,
+                    name
+                FROM tb_categories
+                WHERE id = :category_id
+                AND shop_id = :shop_id
+                LIMIT 1
+            ");
+
+            $stmtCategory->bindValue(
+                ':category_id',
+                $article['category_id'],
+                PDO::PARAM_INT
+            );
+
+            $stmtCategory->bindValue(
+                ':shop_id',
+                $shop_id,
+                PDO::PARAM_INT
+            );
+
+            $stmtCategory->execute();
+
+            $categorySelected =
+                $stmtCategory->fetch(PDO::FETCH_ASSOC);
+        }
+
+
+        /*
+         * Define o tipo atual de relacionamento.
+         *
+         * Categoria tem prioridade porque artigos antigos
+         * podem eventualmente possuir category_id e também
+         * registros em tb_article_products.
+         */
+        $relatedType = !empty($article['category_id'])
+            ? 'category'
+            : 'product';
+
 ?>
 <?php
     /*
@@ -135,19 +233,65 @@ if(!empty($id)){
                 <textarea name="content" id="editor"><?php echo $article['content']; ?></textarea>
             </div>
             <div class="mb-3">
+                <label for="related_type" class="form-label small">
+                    Relacionado a
+                </label>
+
+                <select
+                    class="form-select"
+                    name="related_type"
+                    id="related_type">
+                    <option
+                        value="product"
+                        <?php echo ($relatedType === 'product') ? 'selected' : ''; ?>>
+                        Produto(s)
+                    </option>
+                    <option
+                        value="category"
+                        <?php echo ($relatedType === 'category') ? 'selected' : ''; ?>>
+                        Categoria
+                    </option>
+                </select>
+            </div>
+
+            <div
+                class="mb-3 <?php echo ($relatedType === 'category') ? 'd-none' : ''; ?>"
+                id="related_products_container">
+
                 <label for="product_id" class="form-label small">
-                    Associar artigo a produtos
+                    Selecionar produtos
                 </label>
 
                 <select
                     class="form-control select2-product"
                     name="product_id[]"
                     id="product_id"
-                    multiple>
+                    multiple
+                    <?php echo ($relatedType === 'category') ? 'disabled' : ''; ?>>
                 </select>
 
                 <small class="text-muted">
                     Digite o nome do produto para pesquisar e selecione um ou mais produtos.
+                </small>
+            </div>
+
+            <div
+                class="mb-3 <?php echo ($relatedType === 'product') ? 'd-none' : ''; ?>"
+                id="related_category_container">
+
+                <label for="category_id" class="form-label small">
+                    Selecionar categoria
+                </label>
+
+                <select
+                    class="form-control select2-category"
+                    name="category_id"
+                    id="category_id"
+                    <?php echo ($relatedType === 'product') ? 'disabled' : ''; ?>>
+                </select>
+
+                <small class="text-muted">
+                    Digite o nome da categoria para pesquisar e selecione uma categoria.
                 </small>
             </div>
         </div>
@@ -242,8 +386,19 @@ if(!empty($id)){
 <script>
     $(document).ready(function () {
 
+        const $relatedType = $('#related_type');
         const $product = $('#product_id');
+        const $category = $('#category_id');
 
+        const searchUrl =
+            '<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/article_search_related.php';
+
+
+        /*
+         * ============================================================
+         * SELECT2 - PRODUTOS
+         * ============================================================
+         */
         $product.select2({
             theme: 'bootstrap-5',
             placeholder: "Digite o nome do produto",
@@ -253,7 +408,7 @@ if(!empty($id)){
             width: '100%',
 
             ajax: {
-                url: '<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/search_products.php',
+                url: searchUrl,
                 type: 'POST',
                 dataType: 'json',
                 delay: 300,
@@ -261,7 +416,7 @@ if(!empty($id)){
                 data: function(params) {
                     return {
                         search: params.term || '',
-                        shop_id: '<?php echo $shop_id; ?>'
+                        type: 'product'
                     };
                 },
 
@@ -277,13 +432,53 @@ if(!empty($id)){
 
 
         /*
-         * Carrega os produtos já associados ao artigo
+         * ============================================================
+         * SELECT2 - CATEGORIA
+         * ============================================================
+         */
+        $category.select2({
+            theme: 'bootstrap-5',
+            placeholder: "Digite o nome da categoria",
+            minimumInputLength: 3,
+            allowClear: true,
+            closeOnSelect: true,
+            width: '100%',
+
+            ajax: {
+                url: searchUrl,
+                type: 'POST',
+                dataType: 'json',
+                delay: 300,
+
+                data: function(params) {
+                    return {
+                        search: params.term || '',
+                        type: 'category'
+                    };
+                },
+
+                processResults: function(data) {
+                    return {
+                        results: data
+                    };
+                },
+
+                cache: true
+            }
+        });
+
+
+        /*
+         * ============================================================
+         * PRODUTOS JÁ ASSOCIADOS
+         * ============================================================
          */
         <?php if (!empty($productsSelected)) : ?>
 
             const selectedProducts = <?php echo json_encode(
                 $productsSelected,
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                JSON_UNESCAPED_UNICODE |
+                JSON_UNESCAPED_SLASHES
             ); ?>;
 
             selectedProducts.forEach(function(product) {
@@ -301,6 +496,84 @@ if(!empty($id)){
             $product.trigger('change');
 
         <?php endif; ?>
+
+
+        /*
+         * ============================================================
+         * CATEGORIA JÁ ASSOCIADA
+         * ============================================================
+         */
+        <?php if (!empty($categorySelected)) : ?>
+
+            const selectedCategory = <?php echo json_encode(
+                $categorySelected,
+                JSON_UNESCAPED_UNICODE |
+                JSON_UNESCAPED_SLASHES
+            ); ?>;
+
+            const categoryOption = new Option(
+                selectedCategory.name,
+                selectedCategory.id,
+                true,
+                true
+            );
+
+            $category.append(categoryOption);
+
+            $category.trigger('change');
+
+        <?php endif; ?>
+
+
+        /*
+         * ============================================================
+         * ALTERAÇÃO DO TIPO DE RELACIONAMENTO
+         * ============================================================
+         */
+        function updateRelatedFields(clearSelection = false) {
+
+            const type = $relatedType.val();
+
+            if (type === 'category') {
+
+                $('#related_products_container').addClass('d-none');
+                $('#related_category_container').removeClass('d-none');
+
+                if (clearSelection) {
+                    $product.val(null).trigger('change');
+                }
+
+                $product.prop('disabled', true);
+                $category.prop('disabled', false);
+
+            } else {
+
+                $('#related_category_container').addClass('d-none');
+                $('#related_products_container').removeClass('d-none');
+
+                if (clearSelection) {
+                    $category.val(null).trigger('change');
+                }
+
+                $category.prop('disabled', true);
+                $product.prop('disabled', false);
+            }
+        }
+
+
+        /*
+         * Na inicialização não apagamos os dados existentes.
+         */
+        updateRelatedFields(false);
+
+
+        /*
+         * Quando o usuário altera manualmente o relacionamento,
+         * limpamos a seleção anterior.
+         */
+        $relatedType.on('change', function () {
+            updateRelatedFields(true);
+        });
 
     });
 </script>
@@ -563,7 +836,7 @@ if(!empty($id)){
         var formChanged = false;
 
         // Salva os valores originais dos campos do formulário
-        $('input, textarea, input[type="checkbox"]').each(function () {
+        $('input, textarea, select, input[type="checkbox"]').each(function () {
             if ($(this).is('input[type="checkbox"]')) {
                 originalFormValues[$(this).attr('id')] = $(this).is(':checked');
             } else {
@@ -574,7 +847,7 @@ if(!empty($id)){
         // Função para verificar alterações
 function checkChanges() {
     formChanged = false;
-    $('input, textarea, input[type="checkbox"]').each(function () {
+    $('input, textarea, select, input[type="checkbox"]').each(function () {
         if ($(this).is('input[type="checkbox"]')) {
             if ($(this).is(':checked') !== originalFormValues[$(this).attr('id')]) {
                 formChanged = true;
@@ -596,12 +869,12 @@ function checkChanges() {
 }
 
         // Atualize a função de verificação quando um campo do formulário for modificado
-        $('input, textarea, input[type="checkbox"]').on('input change', function () {
+        $('input, textarea, select, input[type="checkbox"]').on('input change', function () {
             checkChanges();
         });
 
         // Verifica quando os campos do formulário voltam ao valor original
-        $('input, textarea, input[type="checkbox"]').on('input change', function () {
+        $('input, textarea, select, input[type="checkbox"]').on('input change', function () {
             checkChanges();
         });
 
@@ -615,7 +888,7 @@ function checkChanges() {
                 $('#saveButton').hide();
                 $('.main.container').removeClass('save-button-show');
                 // Atualize os valores originais
-                $('input, textarea, input[type="checkbox"]').each(function () {
+                $('input, textarea, select, input[type="checkbox"]').each(function () {
                     if ($(this).is('input[type="checkbox"]')) {
                         originalFormValues[$(this).attr('id')] = $(this).is(':checked');
                     } else {

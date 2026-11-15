@@ -34,9 +34,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     /*
+     * Tipo de relacionamento do artigo
+     */
+    $related_type = $_POST['related_type'] ?? 'product';
+
+    if (!in_array($related_type, ['product', 'category'], true)) {
+        $related_type = 'product';
+    }
+
+    /*
+     * Categoria associada ao artigo
+     */
+    $category_id = null;
+
+    if ($related_type === 'category') {
+        $category_id = filter_var(
+            $_POST['category_id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        if (!$category_id) {
+            $category_id = null;
+        }
+    }
+
+    /*
      * Produtos associados ao artigo
      */
-    $product_ids = $_POST['product_id'] ?? [];
+    $product_ids = ($related_type === 'product')
+        ? ($_POST['product_id'] ?? [])
+        : [];
 
     // Garante que sempre trabalharemos com array
     if (!is_array($product_ids)) {
@@ -69,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sql = "
             UPDATE $tabela
             SET
+                category_id = :category_id,
                 status = :status,
                 emphasis = :emphasis,
                 name = :name,
@@ -81,6 +109,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ";
 
         $stmt = $conn_pdo->prepare($sql);
+
+        if ($category_id !== null) {
+            $stmt->bindValue(':category_id', $category_id, PDO::PARAM_INT);
+        } else {
+            $stmt->bindValue(':category_id', null, PDO::PARAM_NULL);
+        }
 
         $stmt->bindValue(':status', $status, PDO::PARAM_INT);
         $stmt->bindValue(':emphasis', $emphasis, PDO::PARAM_INT);
@@ -119,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         /*
          * Depois recria os vínculos enviados pelo formulário
          */
-        if (!empty($product_ids)) {
+        if ($related_type === 'product' && !empty($product_ids)) {
 
             $sqlInsertProduct = "
                 INSERT INTO tb_article_products (

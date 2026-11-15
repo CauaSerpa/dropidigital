@@ -78,19 +78,50 @@
                 <p class="small text-decoration-none" style="color: #01C89B;">https://sua-loja.dropidigital.com.br/blog/<span class="fw-semibold" id="linkPreview">...</span></p>
             </div>
             <div class="mb-3">
-                <label for="product_id" class="form-label small">
-                    Associar artigo a um produto
+                <label for="related_type" class="form-label small">
+                    Relacionado a
                 </label>
 
-                <select 
-                    class="form-control select2-product" 
-                    name="product_id[]" 
+                <select
+                    class="form-select"
+                    name="related_type"
+                    id="related_type">
+                    <option value="product" selected>Produto(s)</option>
+                    <option value="category">Categoria</option>
+                </select>
+            </div>
+
+            <div class="mb-3" id="related_products_container">
+                <label for="product_id" class="form-label small">
+                    Selecionar produtos
+                </label>
+
+                <select
+                    class="form-control select2-product"
+                    name="product_id[]"
                     id="product_id"
                     multiple>
                 </select>
 
                 <small class="text-muted">
-                    Digite o nome do produto para pesquisar e selecione um ou mais produtos.
+                    Pesquise e selecione um ou mais produtos.
+                </small>
+            </div>
+
+            <div class="mb-3 d-none" id="related_category_container">
+                <label for="category_id" class="form-label small">
+                    Selecionar categoria
+                </label>
+
+                <select
+                    class="form-control select2-category"
+                    name="category_id"
+                    id="category_id"
+                    disabled>
+                </select>
+
+                <small class="text-muted">
+                    Pesquise e selecione apenas uma categoria.
                 </small>
             </div>
         </div>
@@ -192,32 +223,89 @@
 
 <script>
     $(document).ready(function () {
-        $('#product_id').select2({
-            theme: 'bootstrap-5',
-            placeholder: "Digite o nome do produto",
-            minimumInputLength: 3,
-            allowClear: true,
-            closeOnSelect: false,
-            width: '100%',
-            ajax: {
-                url: '<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/search_products.php',
-                type: 'POST',
-                dataType: 'json',
-                delay: 300,
-                data: function(params) {
-                    return {
-                        search: params.term || '',
-                        shop_id: '<?php echo $shop_id; ?>'
-                    };
-                },
-                processResults: function(data) {
-                    return {
-                        results: data
-                    };
-                },
-                cache: true
+        const searchUrl =
+            '<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/article_search_related.php';
+
+        const shopId = <?php echo (int) $shop_id; ?>;
+
+        function initRelatedSelect(selector, type, placeholder, multiple) {
+
+            $(selector).select2({
+                theme: 'bootstrap-5',
+                placeholder: placeholder,
+                minimumInputLength: 3,
+                allowClear: true,
+                closeOnSelect: !multiple,
+                width: '100%',
+                ajax: {
+                    url: searchUrl,
+                    type: 'POST',
+                    dataType: 'json',
+                    delay: 300,
+                    data: function (params) {
+                        return {
+                            search: params.term || '',
+                            type: type,
+                            shop_id: shopId
+                        };
+                    },
+                    processResults: function (data) {
+                        return {
+                            results: data
+                        };
+                    },
+                    cache: true
+                }
+            });
+        }
+
+        initRelatedSelect(
+            '#product_id',
+            'product',
+            'Digite o nome do produto',
+            true
+        );
+
+        initRelatedSelect(
+            '#category_id',
+            'category',
+            'Digite o nome da categoria',
+            false
+        );
+
+        function updateRelatedFields() {
+
+            const type = $('#related_type').val();
+
+            if (type === 'category') {
+
+                $('#related_products_container').addClass('d-none');
+                $('#related_category_container').removeClass('d-none');
+
+                $('#product_id')
+                    .val(null)
+                    .trigger('change')
+                    .prop('disabled', true);
+
+                $('#category_id').prop('disabled', false);
+
+            } else {
+
+                $('#related_category_container').addClass('d-none');
+                $('#related_products_container').removeClass('d-none');
+
+                $('#category_id')
+                    .val(null)
+                    .trigger('change')
+                    .prop('disabled', true);
+
+                $('#product_id').prop('disabled', false);
             }
-        });
+        }
+
+        $('#related_type').on('change', updateRelatedFields);
+
+        updateRelatedFields();
     });
 </script>
 

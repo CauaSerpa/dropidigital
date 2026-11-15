@@ -2276,6 +2276,7 @@
             AND description IS NOT NULL
             AND description <> ''
             AND ai_status = 'done'
+            AND status = 1
         ");
         $stmt->bindValue(':shop_id', (int) $shop_id, PDO::PARAM_INT);
         $stmt->execute();
