@@ -29,6 +29,16 @@
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (($_POST['accept_legal'] ?? '') !== '1') {
+            $_SESSION['msg'] = 'Você precisa aceitar os Termos de Uso e confirmar a ciência da Política de Privacidade.';
+
+            $_SESSION['name'] = trim((string) ($_POST['name'] ?? ''));
+            $_SESSION['email'] = trim((string) ($_POST['email'] ?? ''));
+
+            header('Location: ' . INCLUDE_PATH_DASHBOARD . 'assinar');
+            exit;
+        }
+
         //Tabela que será solicitada
         $tabela = 'tb_users';
 

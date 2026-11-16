@@ -79,6 +79,23 @@
             </button>
             <span id="confirm-password-error" class="error-message"></span>
         </div>
+
+        <div class="mb-3">
+            <label class="remember-login" for="acceptLegal">
+                <input type="checkbox" name="accept_legal" id="acceptLegal" value="1" required>
+
+                <span class="ms-2">
+                    Li e concordo com os
+                    <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>termos-de-uso" target="_blank" rel="noopener noreferrer">Termos de Uso</a>
+                    e estou ciente da
+                    <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>politica-de-privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.
+                    <span class="danger">*</span>
+                </span>
+            </label>
+
+            <span id="accept-legal-error" class="error-message" role="alert"></span>
+        </div>
+
         <div class="container__button">
             <button type="submit" name="next" class="button button--flex submit next">Continuar</button>
         </div>

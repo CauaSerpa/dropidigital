@@ -51,7 +51,7 @@
         $route = $routeStmt->fetch(PDO::FETCH_ASSOC);
     }
     
-    if ($url !== "login" && $url !== "dois-fatores" && $url !== "recuperar-senha" && $url !== "atualizar-senha" && $url !== "assinar" && $url !== "criar-loja" && $url !== "404") {
+    if ($url !== "login" && $url !== "dois-fatores" && $url !== "recuperar-senha" && $url !== "atualizar-senha" && $url !== "assinar" && $url !== "criar-loja" && $url == "termos-de-uso" && $url == "politica-de-privacidade" && $url !== "404") {
         // Verifica se esta logado
         if (!isset($_SESSION['user_id'])) {
             $_SESSION['msg'] = "Por favor faça login para acessar essa página!";
@@ -241,7 +241,7 @@
     <!--Favicon-->
     <link rel="shortcut icon" href="<?php echo INCLUDE_PATH; ?>assets/images/favicon.png" type="image/x-icon">
     <!--CSS-->
-    <?php echo ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == '404') ? '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/login.css">' : '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/style.css">';?>
+    <?php echo ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404') ? '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/login.css">' : '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/style.css">';?>
     <!--Box Icons-->
     <link href='https://unpkg.com/boxicons@2.1.2/css/boxicons.min.css' rel='stylesheet'>
     <!-- Bootstrap -->
@@ -269,7 +269,7 @@
 </head>
 <body>
     <?php
-        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == '404')
+        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404')
         {
     ?>
     <header class="l-header login">
@@ -1339,7 +1339,7 @@
         }
     ?>
 
-    <main class="main <?php echo ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == "404") ? 'box' : ''; ?>">
+    <main class="main <?php echo ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == "404") ? 'box' : ''; ?>">
 
         <div class="container grid">
 
@@ -2501,7 +2501,7 @@
                 $permission = 'login';
             }
 
-            if ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == "404" || $url == "sair") {
+            if ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == "404" || $url == "sair") {
                 if (file_exists('pages/login/' . $url . '.php')) {
                     include('pages/login/' . $url . '.php');
                 } else {
@@ -2654,7 +2654,7 @@
     </div>
 
     <?php
-        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == '404') {
+        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404') {
             echo '
                 <script src="https://www.google.com/recaptcha/api.js?render=' . $recaptcha_token . '"></script>
                 <script>
