@@ -976,7 +976,7 @@
     .product-image .card-img-top
     {
         width: 100%;
-        height: auto;
+        height: auto !important;
         object-fit: cover;
     }
 
@@ -1730,7 +1730,7 @@
         </nav>
     </header>
 
-    <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.3.1.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
 <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
 
@@ -2131,7 +2131,10 @@ $(document).ready(function() {
             }
             
             // Analise a rota e determine qual página carregar
-            if (empty($route)) {
+            if ($route === "nova" && in_array($shop_id, [25, 142])) {
+                // Nova página inicial da loja
+                include_once('pages/nova.php');
+            } elseif (empty($route)) {
                 // Página inicial da loja
                 include_once('pages/loja.php');
             } elseif (@$product) {
@@ -2640,28 +2643,19 @@ $(document).ready(function() {
             var larguraDaTela = $(window).width();
 
             // Fazer algo com a largura, por exemplo, exibir um alerta
-            if (larguraDaTela < 576) {
+            if (larguraDaTela < 992) {
                 $('.numBanner').removeClass('col-sm-3');
                 $('.numBanner').removeClass('col-sm-4');
-                $('.numBanner').removeClass('col-sm-6');
 
-                $('.numBanner').addClass('col-sm-12');
-            } else if (larguraDaTela < 992) {
-                $('.numBanner').removeClass('col-sm-3');
-                $('.numBanner').removeClass('col-sm-4');
-                $('.numBanner').removeClass('col-sm-12');
-
-                $('.numBanner').addClass('col-sm-6');
+                $('.numBanner').addClass('col-6');
             } else if (larguraDaTela < 1024) {
                 $('.numBanner').removeClass('col-sm-3');
                 $('.numBanner').removeClass('col-sm-6');
-                $('.numBanner').removeClass('col-sm-12');
 
                 $('.numBanner').addClass('col-sm-4');
             } else {
                 $('.numBanner').removeClass('col-sm-4');
                 $('.numBanner').removeClass('col-sm-6');
-                $('.numBanner').removeClass('col-sm-12');
 
                 $('.numBanner').addClass('col-sm-3');
             }

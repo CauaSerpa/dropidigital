@@ -23,6 +23,13 @@ return [
     'testimonials_title' => 'Vejam o que dizem nossos clientes',
     'testimonials_desc' => 'Depoimentos',
 
+    // Nova pagina inicial
+    'all_products' => 'Todos os produtos',
+    'learn_more' => 'Saiba mais',
+    'view_offer' => 'Ver oferta',
+    'info_carousel' => 'Deslize para ver mais produtos',
+    'load_more_categories' => 'Ver mais categorias',
+
     // Categorias
     'filter' => 'Filtro',
     'subcategories' => 'Subcategorias',

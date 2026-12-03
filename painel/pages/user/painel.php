@@ -1876,7 +1876,6 @@
 
 
 
-<?php if (!in_array($shop_id, [1, 2, 25, 61, 142])): ?>
 <style>
     .card-subtitle.segment
     {
@@ -2052,7 +2051,6 @@
         }
     });
 </script>
-<?php endif; ?>
 
 
 
@@ -2320,9 +2318,9 @@
             ))
             : 0;
 
-        $processedArticlesPercentAI = $totalProductsAI > 0
+        $processedArticlesPercentAI = $totalCategoriesAI > 0
             ? min(100, round(
-                ($processedArticlesAI / $totalProductsAI) * 100
+                ($processedArticlesAI / $totalCategoriesAI) * 100
             ))
             : 0;
 
@@ -2528,7 +2526,7 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="fw-semibold small">
-                        Artgos para categorias
+                        Artigos para categorias
                     </span>
 
                     <span class="text-muted small">

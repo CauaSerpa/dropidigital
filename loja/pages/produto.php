@@ -644,9 +644,11 @@
 
             <div class="card-body p-4">
 
-                <h2 class="card-title mb-3">
+                <h2 class="card-title text-center mb-3">
                     Sobre o produto
                 </h2>
+
+                <hr class="my-3">
 
                 <div class="product-description">
                     <?= $product['description']; ?>

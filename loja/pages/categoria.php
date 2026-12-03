@@ -9,6 +9,23 @@
         color: inherit !important;
         background-color: transparent !important;
     }
+
+    @media (max-width: 575px) {
+        .card-title {
+            font-size: 0.85rem;
+            line-height: 1.4;
+            /* min-height: 2.8em; */
+            overflow: hidden;
+            text-align: left;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        .card-prices {
+            flex-direction: column;
+        }
+    }
 </style>
 
 <div class="listProducts container">
@@ -294,7 +311,7 @@
 
                         echo '<div class="card-body">';
                         echo '<p class="card-title mb-0">' . $product['name'] . '</p>';
-                        echo '<div class="d-flex mb-3">';
+                        echo '<div class="card-prices d-flex mb-3">';
                         echo '<small class="fw-semibold text-body-secondary text-decoration-line-through me-2 ' . $activeDiscount . '">' . $discount . '</small>';
                         echo '<h4 class="card-text">' . $priceAfterDiscount . '</h4>';
                         echo '</div>';

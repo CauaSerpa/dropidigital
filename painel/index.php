@@ -51,13 +51,27 @@
         $route = $routeStmt->fetch(PDO::FETCH_ASSOC);
     }
     
-    if ($url !== "login" && $url !== "dois-fatores" && $url !== "recuperar-senha" && $url !== "atualizar-senha" && $url !== "assinar" && $url !== "criar-loja" && $url == "termos-de-uso" && $url == "politica-de-privacidade" && $url !== "404") {
-        // Verifica se esta logado
-        if (!isset($_SESSION['user_id'])) {
-            $_SESSION['msg'] = "Por favor faça login para acessar essa página!";
-            header('Location: ' . INCLUDE_PATH_DASHBOARD . 'login');
-            exit();
-        }
+    // Rotas que podem ser acessadas sem login
+    $publicRoutes = [
+        'login',
+        'dois-fatores',
+        'recuperar-senha',
+        'atualizar-senha',
+        'assinar',
+        'criar-loja',
+        'termos-de-uso',
+        'politica-de-privacidade',
+        '404'
+    ];
+
+    // Verifica se a rota atual é pública
+    $isPublicRoute = in_array($url, $publicRoutes, true);
+
+    // Verifica se o usuário está autenticado
+    if (!$isPublicRoute && !isset($_SESSION['user_id'])) {
+        $_SESSION['msg'] = "Por favor faça login para acessar essa página!";
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'login');
+        exit();
     }
 
     // Tabela que sera feita a consulta
@@ -241,7 +255,7 @@
     <!--Favicon-->
     <link rel="shortcut icon" href="<?php echo INCLUDE_PATH; ?>assets/images/favicon.png" type="image/x-icon">
     <!--CSS-->
-    <?php echo ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404') ? '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/login.css">' : '<link rel="stylesheet" href="'.INCLUDE_PATH_DASHBOARD.'assets/css/style.css">';?>
+    <link rel="stylesheet" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>assets/css/<?php echo $isPublicRoute ? 'login.css' : 'style.css'; ?>">
     <!--Box Icons-->
     <link href='https://unpkg.com/boxicons@2.1.2/css/boxicons.min.css' rel='stylesheet'>
     <!-- Bootstrap -->
@@ -269,7 +283,7 @@
 </head>
 <body>
     <?php
-        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404')
+        if ($isPublicRoute)
         {
     ?>
     <header class="l-header login">
@@ -694,8 +708,8 @@
                         </button>
                     </div>
                 </form>
-                <?php if (isset($route) && $route['url'] == $url) { ?>
-                <button type="button" class="border-0 bg-transparent ms-3 <?php echo ($route['video_location'] != 1) ? "d-none" : ""; ?>" data-bs-toggle="modal" data-bs-target="#tutorialVideoModal">
+                <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+                <button type="button" class="border-0 bg-transparent ms-3 <?php echo ($route['video_location'] == 1) ? "d-none" : ""; ?>" data-bs-toggle="modal" data-bs-target="#tutorialVideoModal">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill: rgba(0, 0, 0, 1);transform: ;msFilter:;"><path d="M21.593 7.203a2.506 2.506 0 0 0-1.762-1.766C18.265 5.007 12 5 12 5s-6.264-.007-7.831.404a2.56 2.56 0 0 0-1.766 1.778c-.413 1.566-.417 4.814-.417 4.814s-.004 3.264.406 4.814c.23.857.905 1.534 1.763 1.765 1.582.43 7.83.437 7.83.437s6.265.007 7.831-.403a2.515 2.515 0 0 0 1.767-1.763c.414-1.565.417-4.812.417-4.812s.02-3.265-.407-4.831zM9.996 15.005l.005-6 5.207 3.005-5.212 2.995z"></path></svg>
                 </button>
                 <?php } ?>
@@ -1339,7 +1353,7 @@
         }
     ?>
 
-    <main class="main <?php echo ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == "404") ? 'box' : ''; ?>">
+    <main class="main <?php echo $isPublicRoute ? 'box' : ''; ?>">
 
         <div class="container grid">
 
@@ -2501,12 +2515,13 @@
                 $permission = 'login';
             }
 
-            if ($url == "login" || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == "404" || $url == "sair") {
+            if ($isPublicRoute || $url === 'sair') {
                 if (file_exists('pages/login/' . $url . '.php')) {
                     include('pages/login/' . $url . '.php');
                 } else {
                     // A página não existe
                     header('Location: ' . INCLUDE_PATH_DASHBOARD . '404');
+                    exit();
                 }
             } else {
                 // Se o permission for 'user', verificar na tabela tb_routes
@@ -2538,27 +2553,42 @@
         <?php
             // Função para extrair o código do vídeo do URL do YouTube
             function getYoutubeEmbedCode($url) {
-                if(empty($url)){
+                if (empty($url)) {
                     return '';
                 }
 
-                // Verifica se o URL é um link válido do YouTube
-                if (preg_match('/youtube\.com\/watch\?v=([a-zA-Z0-9_-]+)/', $url, $matches)) {
+                $videoCode = '';
+
+                // youtube.com/watch?v=VIDEO_ID
+                if (preg_match('/youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]+)/', $url, $matches)) {
                     $videoCode = $matches[1];
 
-                    // Gera o código de incorporação
-                    $embedCode = '<iframe src="https://www.youtube.com/embed/' . $videoCode . '" width="800px" height="450px" frameborder="0" allowfullscreen></iframe>';
+                // youtube.com/shorts/VIDEO_ID
+                } elseif (preg_match('/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
+                    $videoCode = $matches[1];
 
-                    return $embedCode;
-                } else {
-                    // URL inválido do YouTube
+                // youtu.be/VIDEO_ID
+                } elseif (preg_match('/youtu\.be\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
+                    $videoCode = $matches[1];
+                }
+
+                if (empty($videoCode)) {
                     return 'URL do YouTube inválido.';
                 }
+
+                return '<iframe
+                            src="https://www.youtube.com/embed/' . $videoCode . '"
+                            width="800px"
+                            height="450px"
+                            frameborder="0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowfullscreen>
+                        </iframe>';
             }
         ?>
 
-        <?php if (isset($route) && $route['url'] == $url) { ?>
-        <div class="container <?php echo ($route['video_location'] != 0) ? "d-none" : ""; ?>">
+        <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+        <div class="container <?php echo ($route['video_location'] == 0) ? "d-none" : ""; ?>">
             <div class="row p-4">
                 <div class="col-sm-12">
                     <div id="video-display" class="d-flex justify-content-center">
@@ -2582,8 +2612,8 @@
         </div>
     </main>
 
-    <?php if (isset($route) && $route['url'] == $url) { ?>
-        <?php if ($route['video_location'] == 1) { ?>
+    <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+        <?php if ($route['video_location'] == 0) { ?>
             <!-- Modal Video Tutorial -->
             <div class="modal fade" id="tutorialVideoModal" tabindex="-1" aria-labelledby="tutorialVideoModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-lg">
@@ -2654,7 +2684,7 @@
     </div>
 
     <?php
-        if ($url == 'login' || $url == 'dois-fatores' || $url == 'recuperar-senha' || $url == 'atualizar-senha' || $url == 'assinar' || $url == 'criar-loja' || $url == 'termos-de-uso' || $url == 'politica-de-privacidade' || $url == '404') {
+        if ($isPublicRoute) {
             echo '
                 <script src="https://www.google.com/recaptcha/api.js?render=' . $recaptcha_token . '"></script>
                 <script>
