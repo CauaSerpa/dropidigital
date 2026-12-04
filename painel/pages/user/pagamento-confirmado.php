@@ -35,6 +35,21 @@
     // Obtenção do resultado
     $sub = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    if (!$sub) {
+        http_response_code(404);
+        $_SESSION['msgcad'] = 'A cobrança não pertence a esta loja ou não foi encontrada.';
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'historico-de-faturas');
+        exit;
+    }
+
+    if (
+        $onboarding_status !== 'complete'
+        && ($onboarding_status !== 'active' || $sub['status'] !== 'RECEIVED')
+    ) {
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento?' . (isset($_GET['s']) ? 's=' . rawurlencode($_GET['s']) : 'p=' . rawurlencode($_GET['p'])));
+        exit;
+    }
+
     // Verificação se a consulta retornou algum resultado
     if ($sub) {
         if ($sub['status'] == "OVERDUE" || $sub['status'] == "INACTIVE")
@@ -82,14 +97,14 @@
 ?>
 <style>
     /* Formatando main */
-    main.main
+    main.main:not(.onboarding-main)
     {
         width: calc(100% - 78px);
         left: 0 !important;
         position: absolute;
         padding: 0 !important;
     }
-    main.main .container:first-child
+    main.main:not(.onboarding-main) .container:first-child
     {
         max-width: 100%;
         padding: 0;

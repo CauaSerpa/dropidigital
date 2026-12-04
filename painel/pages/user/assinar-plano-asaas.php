@@ -4,6 +4,29 @@ $shop_plan = $plan_id;
 
 // Obtém o ID do parâmetro GET
 $redirect = isset($_GET['r']) ? 1 : 0;
+$requestedPlanIntervalId = filter_input(INPUT_GET, 'p', FILTER_VALIDATE_INT);
+
+$onboardingStmt = $conn_pdo->prepare(
+    'SELECT s.onboarding_status, s.onboarding_plan_interval_id
+     FROM tb_shop s
+     INNER JOIN tb_shop_users su ON su.shop_id = s.id
+     WHERE s.id = :shop_id AND su.user_id = :user_id
+     LIMIT 1'
+);
+$onboardingStmt->execute([
+    ':shop_id' => (int) $shop_id,
+    ':user_id' => (int) $user_id
+]);
+$onboardingShop = $onboardingStmt->fetch(PDO::FETCH_ASSOC);
+
+if (
+    !$onboardingShop
+    || !in_array($onboardingShop['onboarding_status'], ['plan_selected'], true)
+    || (int) $onboardingShop['onboarding_plan_interval_id'] !== (int) $requestedPlanIntervalId
+) {
+    header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
+    exit;
+}
 
 if ($redirect == 1) {
 ?>
@@ -242,6 +265,35 @@ if ($id > 0) {
     </div>
 </div>
 
+<div class="main">
+    <div class="container grid">
+
+<?php
+    $onboardingSteps = ['Criar conta', 'Criar loja', 'Escolher plano', 'Pagamento'];
+?>
+<nav class="onboarding-progress" aria-label="Progresso da contratação">
+    <ol class="onboarding-progress__steps">
+        <?php foreach ($onboardingSteps as $index => $stepLabel): ?>
+            <?php
+            $stepNumber = $index + 1;
+            $stepIsComplete = $isOnboardingConfirmation || $stepNumber < $onboardingCurrentStep;
+            $stepIsCurrent = !$isOnboardingConfirmation && $stepNumber === $onboardingCurrentStep;
+            $stepClass = $stepIsComplete ? 'is-complete' : ($stepIsCurrent ? 'is-current' : '');
+            ?>
+            <li class="onboarding-progress__step <?php echo $stepClass; ?>" <?php echo $stepIsCurrent ? 'aria-current="step"' : ''; ?>>
+                <span class="onboarding-progress__marker">
+                    <?php if ($stepIsComplete): ?>
+                        <i class="bx bx-check" aria-hidden="true"></i>
+                    <?php else: ?>
+                        <?php echo $stepNumber; ?>
+                    <?php endif; ?>
+                </span>
+                <span><?php echo htmlspecialchars($stepLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+            </li>
+        <?php endforeach; ?>
+    </ol>
+</nav>
+
 <div class="d-flex justify-content-center">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
@@ -255,7 +307,7 @@ if ($id > 0) {
     <div class="row">
         <div class="col-md-6">
             <div class="card mb-4 p-0">
-                <div class="card-header fw-semibold px-4 py-3 bg-transparent">Escolha o período da sua assinatura Crescimento</div>
+                <div class="card-header fw-semibold px-4 py-3 bg-transparent">Escolha o período da sua assinatura <?php echo htmlspecialchars($plan_name, ENT_QUOTES, 'UTF-8'); ?></div>
                 <div class="card-body px-4 py-3">
                     <input type="radio" name="period" id="1" value="anual" class="d-none" <?php echo ($billing_interval == 'yearly') ? "checked" : ""; ?>>
                     <input type="radio" name="period" id="2" value="mensal" class="d-none" <?php echo ($billing_interval == 'monthly') ? "checked" : ""; ?>>
@@ -567,6 +619,9 @@ if ($id > 0) {
         </div>
     </div>
 </form>
+
+    </div>
+</div>
 
 <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
 <script>
@@ -934,30 +989,7 @@ if ($id > 0) {
                 var selectedPaymentType = document.querySelector('input[name="type"]:checked').value;
                 var encodedCode = btoa(response.code);
 
-                // Informações da loja e do plano
-                var planId = <?php echo $plan_id; ?>;
-                var shopId = <?php echo $shop_id; ?>;
-
-                $.ajax({
-                    url: '<?php echo INCLUDE_PATH_DASHBOARD; ?>back-end/asaas/alterar_plano.php',
-                    method: 'POST',
-                    data: {
-                        plan_id: planId,
-                        shop_id: shopId
-                    },
-                    dataType: 'JSON',
-                    success: function(response) {
-                        console.log("Plano alterado com sucesso!");
-                    }
-                })
-
-                if (selectedPaymentType === "creditCard") {
-                    // Redirecionar para página de pagamento
-                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>pagamento-confirmado?s=" + encodedCode;
-                } else if (selectedPaymentType === "pix") {
-                    // Redirecionar para página de pagamento
-                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>pagamento?s=" + encodedCode;
-                }
+                window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>pagamento?s=" + encodedCode;
             } else {
                 // Exibir mensagem de erro ao usuário
                 if (response.errors && response.errors.length > 0) {

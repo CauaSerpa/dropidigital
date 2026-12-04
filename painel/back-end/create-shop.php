@@ -4,6 +4,12 @@
     include_once('../../config.php');
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (empty($_SESSION['user_id_for_create_shop'])) {
+            $_SESSION['msg'] = 'Faça login para criar uma loja.';
+            header('Location: ' . INCLUDE_PATH_DASHBOARD . 'login');
+            exit;
+        }
+
         // Pega o id do usuario que criou a loja
         $user_id = $_SESSION['user_id_for_create_shop'];
 
@@ -86,8 +92,8 @@
         $tabela = 'tb_shop';
         
         // Insere o usuário no banco de dados
-        $sql = "INSERT INTO $tabela (user_id, name, segment, detailed_segment, cpf_cnpj, razao_social, phone) VALUES 
-                                    (:user_id, :name, :segment, :detailed_segment, :cpf_cnpj, :razao_social, :phone)";
+        $sql = "INSERT INTO $tabela (user_id, name, segment, detailed_segment, cpf_cnpj, razao_social, phone, onboarding_status, onboarding_plan_interval_id) VALUES
+                                    (:user_id, :name, :segment, :detailed_segment, :cpf_cnpj, :razao_social, :phone, :onboarding_status, :onboarding_plan_interval_id)";
         $stmt = $conn_pdo->prepare($sql);
         $stmt->bindValue(':user_id', $user_id);
         $stmt->bindValue(':name', $name);
@@ -96,6 +102,8 @@
         $stmt->bindValue(':cpf_cnpj', $cpf_cnpj);
         $stmt->bindValue(':razao_social', $razao_social);
         $stmt->bindValue(':phone', $phone);
+        $stmt->bindValue(':onboarding_status', 'plan_required');
+        $stmt->bindValue(':onboarding_plan_interval_id', null, PDO::PARAM_NULL);
         $stmt->execute();
 
         // Recebendo id da loja
@@ -195,45 +203,12 @@
         $stmt->bindValue(':estado', $estado);
         $stmt->execute();
 
-        //Tabela que será solicitada
-        $tabela = 'tb_subscriptions';
-        
-        // Passando valores
-        $plan_id = 1;
-        $value = 0;
-        $status = "RECEIVED";
-        $cycle = "MONTHLY";
-        
-        // Obtém a data atual
-        $today = new DateTime();
-
-        // Adiciona um mês à data atual para obter a data de vencimento
-        $due_date = clone $today;
-        $due_date->add(new DateInterval('P1M'));
-
-        // Formata as datas conforme necessário
-        $start_date_formatted = $today->format('Y-m-d H:i:s');
-        $due_date_formatted = $due_date->format('Y-m-d H:i:s');
-
-        // Criado plano para o cliente no banco de dados
-        $sql = "INSERT INTO $tabela (shop_id, plan_id, value, status, start_date, due_date, cycle) VALUES 
-                                    (:shop_id, :plan_id, :value, :status, :start_date, :due_date, :cycle)";
-        $stmt = $conn_pdo->prepare($sql);
-        $stmt->bindValue(':shop_id', $shop_id);
-        $stmt->bindValue(':plan_id', $plan_id);
-        $stmt->bindValue(':value', $value);
-        $stmt->bindValue(':status', $status);
-        $stmt->bindParam(':start_date', $start_date_formatted);
-        $stmt->bindParam(':due_date', $due_date_formatted);
-        $stmt->bindValue(':cycle', $cycle);
-        $stmt->execute();
-
         // Pagina de conteudo padrao
         $defaultName    = 'Política de Privacidade';
         $defaultLink    = 'politica-privacidade';
         $defaultSeoName = 'Política de Privacidade - ' . $name;
         $defaultSeoLink = 'politica-privacidade';
-        $defaultSeoDesc = 'Seja bem-vindo à nossa Política de Privacidade. Nesta página, explicamos como coletamos, armazenamos e utilizamos as informações dos visitantes e clientes de nossa loja, que trabalha majoritariamente com infoprodutos e produtos de afiliados, sem processo de checkout próprio.';
+        $defaultSeoDesc = 'Conheça nossa Política de Privacidade e saiba como coletamos, armazenamos, utilizamos e protegemos os dados dos visitantes e clientes de nossa loja.';
 
         // Conteúdo HTML rico para a página
         $defaultContent = '
@@ -343,14 +318,23 @@
         $stmtPage->bindValue(':seo_description', $defaultSeoDesc, PDO::PARAM_STR);
         $stmtPage->execute();
 
+        $lastShopStmt = $conn_pdo->prepare(
+            'UPDATE tb_users SET last_shop_login = :shop_id WHERE id = :user_id'
+        );
+        $lastShopStmt->execute([
+            ':shop_id' => (int) $shop_id,
+            ':user_id' => (int) $user_id
+        ]);
+
         // Cria a sessao com o id do usuario para login
         $_SESSION['user_id'] = $user_id;
+        $_SESSION['shop_id'] = (int) $shop_id;
 
         // Destroi a sessao com o id do usuario para criar a loja
         unset($_SESSION['user_id_for_create_shop']);
+        unset($_SESSION['create_new_shop']);
 
-        // Redireciona para a página de login ou exibe uma mensagem de sucesso
-        header("Location: ".INCLUDE_PATH_DASHBOARD);
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
         exit;
     }
 ?>

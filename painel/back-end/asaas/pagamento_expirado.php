@@ -3,8 +3,96 @@
     ob_start();
     include("../../../config.php");
 
-    $shop_id = $_GET['shop'];
-    $s = base64_decode($_GET['subs']);
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || empty($_SESSION['user_id']) || empty($_SESSION['shop_id'])) {
+        http_response_code(403);
+        exit('Acesso não autorizado.');
+    }
+
+    $shop_id = (int) $_SESSION['shop_id'];
+    $user_id = (int) $_SESSION['user_id'];
+    $s = base64_decode((string) ($_GET['subs'] ?? ''), true);
+
+    if ($s === false || $s === '') {
+        http_response_code(400);
+        exit('Identificador de cobrança inválido.');
+    }
+
+    $ownershipStmt = $conn_pdo->prepare(
+        'SELECT sub.plan_id, shop.onboarding_status, shop.onboarding_plan_interval_id
+         FROM tb_subscriptions sub
+         INNER JOIN tb_shop shop ON shop.id = sub.shop_id
+         INNER JOIN tb_shop_users su ON su.shop_id = shop.id
+         WHERE sub.subscription_id = :subscription_id
+           AND sub.shop_id = :shop_id
+           AND su.user_id = :user_id
+         LIMIT 1'
+    );
+    $ownershipStmt->execute([
+        ':subscription_id' => $s,
+        ':shop_id' => $shop_id,
+        ':user_id' => $user_id
+    ]);
+    $subscription = $ownershipStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$subscription) {
+        http_response_code(404);
+        exit('Cobrança não encontrada para esta loja.');
+    }
+
+    if (
+        $subscription['onboarding_status'] === 'payment_pending'
+        && (int) $subscription['plan_id'] === (int) $subscription['onboarding_plan_interval_id']
+    ) {
+        $curl = curl_init();
+        curl_setopt_array($curl, [
+            CURLOPT_URL => $asaas_url . 'subscriptions/' . rawurlencode($s),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CUSTOMREQUEST => 'POST',
+            CURLOPT_POSTFIELDS => json_encode(['status' => 'INACTIVE']),
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'access_token: ' . $asaas_key
+            ]
+        ]);
+        $response = curl_exec($curl);
+        $httpStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+        $gatewayResponse = json_decode((string) $response, true);
+
+        if ($response === false || $httpStatus < 200 || $httpStatus >= 300 || ($gatewayResponse['object'] ?? '') !== 'subscription') {
+            http_response_code(502);
+            exit('Não foi possível cancelar a cobrança expirada no Asaas. Tente novamente.');
+        }
+
+        $conn_pdo->beginTransaction();
+        try {
+            $updateSubscription = $conn_pdo->prepare(
+                "UPDATE tb_subscriptions
+                 SET status = 'INACTIVE'
+                 WHERE subscription_id = :subscription_id AND shop_id = :shop_id"
+            );
+            $updateSubscription->execute([
+                ':subscription_id' => $s,
+                ':shop_id' => $shop_id
+            ]);
+
+            $updateShop = $conn_pdo->prepare(
+                "UPDATE tb_shop
+                 SET onboarding_status = 'plan_selected'
+                 WHERE id = :shop_id AND onboarding_status = 'payment_pending'"
+            );
+            $updateShop->execute([':shop_id' => $shop_id]);
+            $conn_pdo->commit();
+        } catch (Throwable $exception) {
+            $conn_pdo->rollBack();
+            throw $exception;
+        }
+
+        $_SESSION['msgcad'] = 'A cobrança expirou. Confirme os dados e tente novamente.';
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'assinar-plano-asaas?p=' . (int) $subscription['onboarding_plan_interval_id']);
+        exit;
+    }
 
     $plano_anterior = false;
 

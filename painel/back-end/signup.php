@@ -91,8 +91,9 @@
         }
 
         // Insere o usuário no banco de dados
-        $sql = "INSERT INTO $tabela (name, email, password, referral_code, referral_code_used, date_create) VALUES (:name, :email, :password, :referral_code, :referral_code_used, :date_create)";
+        $sql = "INSERT INTO $tabela (permissions, name, email, password, referral_code, referral_code_used, date_create) VALUES (:permissions, :name, :email, :password, :referral_code, :referral_code_used, :date_create)";
         $stmt = $conn_pdo->prepare($sql);
+        $stmt->bindValue(':permissions', 0, PDO::PARAM_INT);
         $stmt->bindValue(':name', $name);
         $stmt->bindValue(':email', $email);
         $stmt->bindValue(':password', password_hash($password, PASSWORD_BCRYPT));

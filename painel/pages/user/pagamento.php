@@ -44,8 +44,13 @@
         $pix_payload = $result['pix_payload'];
         $pix_expirationDate = $result['pix_expirationDate'];
     } else {
-        echo "Nenhum resultado encontrado.";
+        http_response_code(404);
+        $_SESSION['msgcad'] = 'A cobrança não pertence a esta loja ou não foi encontrada.';
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'historico-de-faturas');
+        exit;
     }
+
+    $isCreditCard = isset($result['billing_type']) && $result['billing_type'] === 'CREDIT_CARD';
 
     if ($status == "RECEIVED" || $status == "OVERDUE" || $status == "INACTIVE")
     {
@@ -73,18 +78,24 @@
 
 <div class="d-flex justify-content-center">
     <div class="border rounded p-4 d-flex flex-column align-items-center" style="width: 425px;">
-        <p class="fw-semibold">Validade do pagamento:</p>
-        <div id="temporizador" class="fs-1 fw-semibold"></div>
-        <p class="fs-5 fw-semibold">Total a pagar: <span class="fs-4 text-success fw-semibold">R$ <?php echo number_format($valor, 2, ",", ".") ?></span></p>
+        <?php if ($isCreditCard): ?>
+            <p class="fw-semibold">Aguardando a confirmação do pagamento no cartão.</p>
+            <p class="fs-5 fw-semibold">Total: <span class="fs-4 text-success fw-semibold">R$ <?php echo number_format($valor, 2, ',', '.'); ?></span></p>
+            <div class="loader" aria-label="Verificando pagamento"></div>
+        <?php else: ?>
+            <p class="fw-semibold">Validade do pagamento:</p>
+            <div id="temporizador" class="fs-1 fw-semibold"></div>
+            <p class="fs-5 fw-semibold">Total a pagar: <span class="fs-4 text-success fw-semibold">R$ <?php echo number_format($valor, 2, ',', '.'); ?></span></p>
 
-        <img src="data:image/png;base64,<?php echo $pix_encodedImage ?>" alt="QR Code Pix" style="width: 350px;">
+            <img src="data:image/png;base64,<?php echo htmlspecialchars((string) $pix_encodedImage, ENT_QUOTES, 'UTF-8'); ?>" alt="QR Code Pix" style="width: 350px;">
 
-        <div class="d-flex" style="width: 375px;">
-            <div class="w-100 me-2">
-                <input type="text" class="form-control" id="meuInput" value="<?php echo $pix_payload ?>" readonly>
+            <div class="d-flex" style="width: 375px;">
+                <div class="w-100 me-2">
+                    <input type="text" class="form-control" id="meuInput" value="<?php echo htmlspecialchars((string) $pix_payload, ENT_QUOTES, 'UTF-8'); ?>" readonly>
+                </div>
+                <button type="submit" id="botaoCopiar" class="btn btn-success rounded small fw-semibold d-inline-flex align-items-center ms-2" style="height: 38px;">Copiar</button>
             </div>
-            <button type="submit" id="botaoCopiar" class="btn btn-success rounded small fw-semibold d-inline-flex align-items-center ms-2" style="height: 38px;">Copiar</button>
-        </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -186,8 +197,11 @@
                 // Remover o item do localStorage
                 localStorage.removeItem("tempoRestante_" + produtoId);
 
-                // Envia o id para alterar status para cancelado
-                window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/asaas/pagamento_expirado.php?shop=<?php echo $shop_id; ?>&subs=<?php echo $subscription_id; ?>";
+                <?php if (isset($s)): ?>
+                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>back-end/asaas/pagamento_expirado.php?subs=<?php echo rawurlencode($subscription_id); ?>";
+                <?php else: ?>
+                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>historico-de-faturas";
+                <?php endif; ?>
             }
         }, 1000); // Atualizar a cada segundo
     }
@@ -206,7 +220,9 @@
 
     // Iniciar o temporizador quando a página carregar
     window.onload = function() {
-        iniciarTemporizador(<?php echo $id; ?>);
+        <?php if (!$isCreditCard): ?>
+            iniciarTemporizador(<?php echo (int) $id; ?>);
+        <?php endif; ?>
     };
 </script>
 
@@ -215,7 +231,7 @@
     // Função para realizar a consulta AJAX
     function realizarConsulta() {
         <?php
-            if ($_GET['site']) {
+            if (!empty($_GET['site'])) {
                 if (isset($p)) {
                     $payment = "payment_id: '$p'";
                 } else {

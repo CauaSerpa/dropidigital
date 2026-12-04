@@ -166,17 +166,95 @@
     // Obter o resultado como um array associativo
     $resultado = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    $onboarding_status = null;
+
     // Verificar se o resultado foi encontrado
     if ($resultado) {
         // Atribuir o valor da coluna "name" à variável $name
         $user_id = $id;
         $id = $resultado['id'];
+        $onboarding_status = $resultado['onboarding_status'];
+        $onboarding_plan_interval_id = $resultado['onboarding_plan_interval_id'] ?? null;
         // $plan_id = $resultado['plan_id'];
         $loja = $resultado['name'];
         $phone = $resultado['phone'];
         $whatsapp = $resultado['whatsapp'];
         $detailed_segment = $resultado['detailed_segment'];
+    } elseif ($permissions == 0 && !$isPublicRoute) {
+        $_SESSION['user_id_for_create_shop'] = $user_id;
+        $_SESSION['email'] = $email;
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'criar-loja');
+        exit();
     }
+
+    if (
+        $permissions == 0
+        && !$isPublicRoute
+        && !in_array($onboarding_status, ['complete', 'active'], true)
+        && !in_array($url, [
+            'planos',
+            'assinar-plano-asaas',
+            'pagamento',
+            'pagamento-confirmado',
+            'dados-para-pagamento'
+        ], true)
+    ) {
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
+        exit();
+    }
+
+    $onboardingRoutes = ['planos', 'assinar-plano-asaas', 'pagamento'];
+    $isOnboardingConfirmation = false;
+
+    if (
+        $permissions == 0
+        && $url === 'pagamento-confirmado'
+        && $onboarding_status === 'active'
+        && !empty($onboarding_plan_interval_id)
+        && !empty($_GET['s'])
+    ) {
+        $confirmationSubscriptionId = base64_decode((string) $_GET['s'], true);
+
+        if ($confirmationSubscriptionId !== false) {
+            $confirmationStmt = $conn_pdo->prepare(
+                "SELECT 1
+                 FROM tb_subscriptions sub
+                 INNER JOIN tb_shop_users su
+                     ON su.shop_id = sub.shop_id
+                    AND su.user_id = :user_id
+                 WHERE sub.subscription_id = :subscription_id
+                   AND sub.shop_id = :shop_id
+                   AND sub.plan_id = :interval_id
+                   AND sub.status = 'RECEIVED'
+                   AND sub.id = (
+                       SELECT MIN(initial_sub.id)
+                       FROM tb_subscriptions initial_sub
+                       WHERE initial_sub.shop_id = :initial_shop_id
+                         AND initial_sub.plan_id = :initial_interval_id
+                         AND initial_sub.status = 'RECEIVED'
+                   )
+                 LIMIT 1"
+            );
+            $confirmationStmt->execute([
+                ':user_id' => (int) $user_id,
+                ':subscription_id' => $confirmationSubscriptionId,
+                ':shop_id' => (int) $shop_id,
+                ':interval_id' => (int) $onboarding_plan_interval_id,
+                ':initial_shop_id' => (int) $shop_id,
+                ':initial_interval_id' => (int) $onboarding_plan_interval_id
+            ]);
+            $isOnboardingConfirmation = (bool) $confirmationStmt->fetchColumn();
+        }
+    }
+
+    $usesOnboardingLayout = $permissions == 0 && (
+        (
+            in_array($url, $onboardingRoutes, true)
+            && in_array($onboarding_status, ['plan_required', 'plan_selected', 'payment_pending'], true)
+        )
+        || $isOnboardingConfirmation
+    );
+    $onboardingCurrentStep = $url === 'planos' ? 3 : 4;
 
     // Nome da tabela para a busca
     $tabela = 'tb_subscriptions';
@@ -271,6 +349,163 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.carousel.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.theme.default.min.css">
 
+    <?php if ($usesOnboardingLayout): ?>
+    <style>
+        body {
+            min-width: 320px;
+            overflow-x: hidden;
+        }
+
+        .onboarding-header {
+            width: 100%;
+            padding: 1.25rem clamp(1rem, 4vw, 3.5rem) 0;
+            background: var(--card-color);
+        }
+
+        .onboarding-header__top {
+            display: flex;
+            justify-content: center;
+            padding-bottom: 1.25rem;
+        }
+
+        .onboarding-header__logo img {
+            display: block;
+            width: min(190px, 52vw);
+            height: auto;
+        }
+
+        .onboarding-progress {
+            width: min(760px, 100%);
+            margin: 0 auto;
+            padding: 0 0 1.25rem;
+        }
+
+        .onboarding-progress__steps {
+            display: flex;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .onboarding-progress__step {
+            position: relative;
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            align-items: center;
+            gap: .45rem;
+            color: #777;
+            text-align: center;
+            font-size: .75rem;
+        }
+
+        .onboarding-progress__step:not(:last-child)::after {
+            position: absolute;
+            top: 15px;
+            left: calc(50% + 17px);
+            width: calc(100% - 34px);
+            height: 2px;
+            background: #e4e7eb;
+            content: "";
+        }
+
+        .onboarding-progress__step.is-complete:not(:last-child)::after {
+            background: var(--green-color);
+        }
+
+        .onboarding-progress__marker {
+            z-index: 1;
+            display: grid;
+            width: 32px;
+            height: 32px;
+            place-items: center;
+            border: 2px solid #d5d9de;
+            border-radius: 50%;
+            background: var(--card-color);
+            color: #777;
+            font-size: .8rem;
+            font-weight: 600;
+        }
+
+        .onboarding-progress__step.is-complete {
+            color: #41474d;
+        }
+
+        .onboarding-progress__step.is-complete .onboarding-progress__marker,
+        .onboarding-progress__step.is-current .onboarding-progress__marker {
+            border-color: var(--green-color);
+            background: var(--green-color);
+            color: #fff;
+        }
+
+        .onboarding-progress__step.is-current {
+            color: #20252a;
+            font-weight: 600;
+        }
+
+        .onboarding-main {
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 2rem clamp(1rem, 4vw, 3.5rem) 3rem;
+            position: static;
+            left: auto;
+            top: auto;
+            transition: none;
+        }
+
+        .onboarding-content {
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            position: static;
+            left: auto;
+            top: auto;
+            display: block;
+        }
+
+        .onboarding-content .page__header {
+            margin-bottom: 1.5rem;
+        }
+
+        @media (max-width: 575.98px) {
+            .onboarding-header {
+                padding-top: 1rem;
+            }
+
+            .onboarding-header__top {
+                padding-bottom: 1rem;
+            }
+
+            .onboarding-progress {
+                padding-bottom: 1rem;
+            }
+
+            .onboarding-progress__step {
+                gap: .35rem;
+                font-size: .625rem;
+            }
+
+            .onboarding-progress__step:not(:last-child)::after {
+                top: 13px;
+                left: calc(50% + 14px);
+                width: calc(100% - 28px);
+            }
+
+            .onboarding-progress__marker {
+                width: 28px;
+                height: 28px;
+                font-size: .7rem;
+            }
+
+            .onboarding-main {
+                padding-top: 1.5rem;
+            }
+        }
+    </style>
+    <?php endif; ?>
+
     <!-- Mercado pago -->
     <?php
         if ($url == 'assinar-plano')
@@ -324,6 +559,18 @@
                     <div class="balls"></div>
                 </div>
             </div>
+    <?php
+        }
+        elseif ($usesOnboardingLayout)
+        {
+    ?>
+    <header class="l-header login">
+        <nav class="nav bd-grid">
+            <a href="<?php echo INCLUDE_PATH; ?>" class="nav__logo center ms-3">
+                <img src="<?php echo INCLUDE_PATH; ?>assets/images/logos/logo-one.png" alt="Logo">
+            </a>
+        </nav>
+    </header>
     <?php
         }
         elseif ($permissions == 1 || $permissions == 2)
@@ -647,7 +894,7 @@
     </nav>
     <?php
         }
-        else
+        elseif (!$usesOnboardingLayout)
         {
     ?>
     <div class="tutorial__bg__"></div>
@@ -1051,7 +1298,7 @@
             <li class="<?php activeSidebarLink('planos'); ?> <?php activeSidebarLink('assinar-plano'); ?> <?php activeSidebarLink('dados-para-pagamento'); ?> <?php activeSidebarLink('pagamento'); ?> <?php activeSidebarLink('historico-de-faturas'); ?> <?php showSidebarLinks('planos'); ?> <?php showSidebarLinks('assinar-plano'); ?> <?php showSidebarLinks('dados-para-pagamento'); ?> <?php showSidebarLinks('pagamento'); ?> <?php showSidebarLinks('historico-de-faturas'); ?>">
                 <div class="iocn-link">
                         <p>
-                            <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos" class="sidebar_link">
+                            <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>historico-de-faturas" class="sidebar_link">
                                 <i class='bx bx-wallet' ></i>
                             </a>
                             <span class="link_name">Financeiro</span>
@@ -1059,8 +1306,7 @@
                     <i class='bx bxs-chevron-down arrow' ></i>
                 </div>
                 <ul class="sub-menu">
-                    <li><a class="link_name" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos">Financeiro</a></li>
-                    <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos" class="<?php activeSidebarLink('planos'); ?> <?php activeSidebarLink('assinar-plano'); ?> <?php activeSidebarLink('pagamento'); ?>">Planos</a></li>
+                    <li><a class="link_name" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>historico-de-faturas">Financeiro</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>dados-para-pagamento" class="<?php activeSidebarLink('dados-para-pagamento'); ?>">Dados para pagamento</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>historico-de-faturas" class="<?php activeSidebarLink('historico-de-faturas'); ?>">Histórico de Faturas</a></li>
                 </ul>
@@ -1353,9 +1599,9 @@
         }
     ?>
 
-    <main class="main <?php echo $isPublicRoute ? 'box' : ''; ?>">
+    <main class="main <?php echo $usesOnboardingLayout ? 'onboarding-main' : ($isPublicRoute ? 'box' : ''); ?>">
 
-        <div class="container grid">
+        <div class="<?php echo $usesOnboardingLayout ? 'container-fluid onboarding-content' : 'container grid'; ?>">
 
         <div class="offcanvas offcanvas-start offcanvas-filter" tabindex="-1" id="offcanvas" aria-labelledby="offcanvasLabel">
             <div class="offcanvas-header">

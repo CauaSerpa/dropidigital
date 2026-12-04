@@ -29,13 +29,14 @@
 		$tabela = "tb_invoice_info";
 
 		// Consulta SQL
-		$sql = "SELECT id, customer_id FROM $tabela WHERE email = :email";
+		$sql = "SELECT id, customer_id FROM $tabela WHERE email = :email AND shop_id = :shop_id";
 
 		// Preparar a consulta
 		$stmt = $conn->prepare($sql);
 
 		// Vincular o valor do parâmetro
 		$stmt->bindParam(':email', $dataForm["email"], PDO::PARAM_STR);
+		$stmt->bindParam(':shop_id', $dataForm["shop_id"], PDO::PARAM_INT);
 
 		// Executar a consulta
 		$stmt->execute();
