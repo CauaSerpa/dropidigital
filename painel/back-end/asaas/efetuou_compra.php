@@ -1,12 +1,17 @@
 <?php
-    function efetuouCompra() {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            session_start();
+    function efetuouCompra(?int $user_id = null) {
+        if ($user_id === null) {
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                session_start();
+            }
+            $user_id = (int) ($_SESSION['user_id'] ?? 0);
         }
-        ob_start();
-        include('config.php');
 
-        $user_id = $_SESSION['user_id'];
+        if ($user_id < 1) {
+            return;
+        }
+
+        require_once __DIR__ . '/../../../config.php';
 
         //Tabela que será solicitada
         $tabela = 'tb_users';
@@ -19,7 +24,7 @@
 
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($user) {
+        if ($user && !empty($user['referral_code_used'])) {
             //Tabela que será solicitada
             $tabela = 'tb_users';
     
@@ -44,6 +49,10 @@
                 $stmt->execute();
 
                 $result = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$result) {
+                    return;
+                }
+
                 $total_number_purchases = (int)$result['number_purchases'];
                 $number_purchases = $total_number_purchases + 1;
 

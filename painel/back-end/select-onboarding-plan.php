@@ -10,6 +10,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['user_id']) || empt
     exit;
 }
 
+$sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+$submittedToken = (string) ($_POST['csrf_token'] ?? '');
+if ($sessionToken === '' || !hash_equals($sessionToken, $submittedToken)) {
+    http_response_code(419);
+    $_SESSION['msg'] = 'Sua sessão expirou. Atualize a página e tente novamente.';
+    header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
+    exit;
+}
+
 $userId = (int) $_SESSION['user_id'];
 $shopId = (int) $_SESSION['shop_id'];
 $planIntervalId = filter_input(INPUT_POST, 'plan_interval_id', FILTER_VALIDATE_INT);

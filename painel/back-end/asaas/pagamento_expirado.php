@@ -18,10 +18,14 @@
     }
 
     $ownershipStmt = $conn_pdo->prepare(
-        'SELECT sub.plan_id, shop.onboarding_status, shop.onboarding_plan_interval_id
+        'SELECT sub.id, sub.plan_id, shop.onboarding_status, shop.onboarding_plan_interval_id,
+                attempt.id AS onboarding_attempt_id
          FROM tb_subscriptions sub
          INNER JOIN tb_shop shop ON shop.id = sub.shop_id
          INNER JOIN tb_shop_users su ON su.shop_id = shop.id
+         LEFT JOIN tb_subscription_attempts attempt
+             ON attempt.local_subscription_id = sub.id
+            AND attempt.shop_id = sub.shop_id
          WHERE sub.subscription_id = :subscription_id
            AND sub.shop_id = :shop_id
            AND su.user_id = :user_id
@@ -37,6 +41,11 @@
     if (!$subscription) {
         http_response_code(404);
         exit('Cobrança não encontrada para esta loja.');
+    }
+
+    if (!empty($subscription['onboarding_attempt_id'])) {
+        http_response_code(409);
+        exit('Esta tentativa de contratação não pode ser encerrada pelo fluxo de pagamento legado.');
     }
 
     if (

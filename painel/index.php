@@ -39,6 +39,9 @@
     ob_start();
     include('../config.php');
     restoreRememberedLogin($conn_pdo);
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
 
     // Prepara a consulta para verificar se a rota existe
     $routeStmt = $conn_pdo->prepare("SELECT * FROM tb_routes WHERE page = :url LIMIT 1");
@@ -211,39 +214,65 @@
         && $url === 'pagamento-confirmado'
         && $onboarding_status === 'active'
         && !empty($onboarding_plan_interval_id)
-        && !empty($_GET['s'])
     ) {
-        $confirmationSubscriptionId = base64_decode((string) $_GET['s'], true);
-
-        if ($confirmationSubscriptionId !== false) {
+        if (!empty($_GET['attempt']) && preg_match('/^[a-f0-9]{64}$/', (string) $_GET['attempt'])) {
             $confirmationStmt = $conn_pdo->prepare(
                 "SELECT 1
-                 FROM tb_subscriptions sub
+                 FROM tb_subscription_attempts attempt
+                 INNER JOIN tb_subscriptions sub
+                     ON sub.id = attempt.local_subscription_id
+                    AND sub.shop_id = attempt.shop_id
                  INNER JOIN tb_shop_users su
-                     ON su.shop_id = sub.shop_id
-                    AND su.user_id = :user_id
-                 WHERE sub.subscription_id = :subscription_id
-                   AND sub.shop_id = :shop_id
-                   AND sub.plan_id = :interval_id
+                     ON su.shop_id = attempt.shop_id
+                    AND su.user_id = attempt.user_id
+                 WHERE attempt.resume_token = :resume_token
+                   AND attempt.shop_id = :shop_id
+                   AND attempt.user_id = :user_id
+                   AND attempt.plan_interval_id = :plan_interval_id
+                   AND attempt.status = 'ACTIVE'
                    AND sub.status = 'RECEIVED'
-                   AND sub.id = (
-                       SELECT MIN(initial_sub.id)
-                       FROM tb_subscriptions initial_sub
-                       WHERE initial_sub.shop_id = :initial_shop_id
-                         AND initial_sub.plan_id = :initial_interval_id
-                         AND initial_sub.status = 'RECEIVED'
-                   )
                  LIMIT 1"
             );
             $confirmationStmt->execute([
-                ':user_id' => (int) $user_id,
-                ':subscription_id' => $confirmationSubscriptionId,
+                ':resume_token' => (string) $_GET['attempt'],
                 ':shop_id' => (int) $shop_id,
-                ':interval_id' => (int) $onboarding_plan_interval_id,
-                ':initial_shop_id' => (int) $shop_id,
-                ':initial_interval_id' => (int) $onboarding_plan_interval_id
+                ':user_id' => (int) $user_id,
+                ':plan_interval_id' => (int) $onboarding_plan_interval_id
             ]);
             $isOnboardingConfirmation = (bool) $confirmationStmt->fetchColumn();
+        } elseif (!empty($_GET['s'])) {
+            $confirmationSubscriptionId = base64_decode((string) $_GET['s'], true);
+
+            if ($confirmationSubscriptionId !== false) {
+                $confirmationStmt = $conn_pdo->prepare(
+                    "SELECT 1
+                     FROM tb_subscriptions sub
+                     INNER JOIN tb_shop_users su
+                         ON su.shop_id = sub.shop_id
+                        AND su.user_id = :user_id
+                     WHERE sub.subscription_id = :subscription_id
+                       AND sub.shop_id = :shop_id
+                       AND sub.plan_id = :interval_id
+                       AND sub.status = 'RECEIVED'
+                       AND sub.id = (
+                           SELECT MIN(initial_sub.id)
+                           FROM tb_subscriptions initial_sub
+                           WHERE initial_sub.shop_id = :initial_shop_id
+                             AND initial_sub.plan_id = :initial_interval_id
+                             AND initial_sub.status = 'RECEIVED'
+                       )
+                     LIMIT 1"
+                );
+                $confirmationStmt->execute([
+                    ':user_id' => (int) $user_id,
+                    ':subscription_id' => $confirmationSubscriptionId,
+                    ':shop_id' => (int) $shop_id,
+                    ':interval_id' => (int) $onboarding_plan_interval_id,
+                    ':initial_shop_id' => (int) $shop_id,
+                    ':initial_interval_id' => (int) $onboarding_plan_interval_id
+                ]);
+                $isOnboardingConfirmation = (bool) $confirmationStmt->fetchColumn();
+            }
         }
     }
 

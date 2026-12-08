@@ -1,4 +1,192 @@
 <?php
+if (isset($_GET['attempt'])) {
+    require_once __DIR__ . '/../../back-end/asaas/subscription_onboarding.php';
+
+    $attemptToken = (string) $_GET['attempt'];
+    if (!preg_match('/^[a-f0-9]{64}$/', $attemptToken)) {
+        http_response_code(404);
+        exit('Pagamento não encontrado.');
+    }
+
+    $attempt = asaas_onboarding_find_attempt_for_user(
+        $conn_pdo,
+        $attemptToken,
+        (int) $id,
+        (int) $user_id
+    );
+    if (!$attempt) {
+        http_response_code(404);
+        exit('Pagamento não encontrado.');
+    }
+
+    if ($attempt['status'] === 'ACTIVE') {
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento-confirmado?attempt=' . rawurlencode($attemptToken));
+        return;
+    }
+
+    $isCreditCardAttempt = $attempt['billing_type'] === 'CREDIT_CARD';
+    $attemptHasQrCode = !$isCreditCardAttempt && !empty($attempt['pix_encoded_image']) && !empty($attempt['pix_payload']);
+    $amount = number_format((float) $attempt['value'], 2, ',', '.');
+    $cycleLabel = $attempt['cycle'] === 'YEARLY' ? 'Anual' : 'Mensal';
+    $csrfToken = htmlspecialchars((string) $_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8');
+    $escapedAttemptToken = htmlspecialchars($attemptToken, ENT_QUOTES, 'UTF-8');
+    ?>
+    <div class="main onboarding-payment">
+        <div class="container">
+            <nav class="onboarding-progress" aria-label="Progresso da contratação">
+                <ol class="onboarding-progress__steps">
+                    <?php foreach (['Criar conta', 'Criar loja', 'Escolher plano', 'Pagamento'] as $index => $stepLabel): ?>
+                        <?php $stepNumber = $index + 1; ?>
+                        <li class="onboarding-progress__step <?php echo $stepNumber < 4 ? 'is-complete' : 'is-current'; ?>" <?php echo $stepNumber === 4 ? 'aria-current="step"' : ''; ?>>
+                            <span class="onboarding-progress__marker">
+                                <?php echo $stepNumber < 4 ? '<i class="bx bx-check" aria-hidden="true"></i>' : $stepNumber; ?>
+                            </span>
+                            <span><?php echo htmlspecialchars($stepLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
+            </nav>
+
+            <div class="page__header center d-flex justify-content-center">
+                <div class="header__title d-block text-center">
+                    <h2 class="title">Finalize a contratação</h2>
+                    <p>Assinatura <?php echo $cycleLabel; ?> · R$ <?php echo $amount; ?></p>
+                </div>
+            </div>
+
+            <style>
+                .onboarding-payment .loader {
+                    width: 32px;
+                    height: 32px;
+                    border: 3px solid var(--green-color);
+                    border-bottom-color: transparent;
+                    border-radius: 50%;
+                    animation: onboarding-payment-spin 1s linear infinite;
+                }
+
+                @keyframes onboarding-payment-spin {
+                    to { transform: rotate(360deg); }
+                }
+            </style>
+
+            <div class="card mx-auto" style="max-width: 560px;">
+                <div class="card-body d-flex flex-column align-items-center text-center gap-3">
+                    <?php if ($attempt['status'] === 'FAILED'): ?>
+                        <h3 class="h5">Não foi possível iniciar o pagamento</h3>
+                        <p>Volte à seleção de planos e tente novamente. Nenhuma nova cobrança será criada automaticamente.</p>
+                        <a class="btn btn-success" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos">Voltar aos planos</a>
+                    <?php elseif ($attemptHasQrCode): ?>
+                        <h3 class="h5">Pague com Pix Automático</h3>
+                        <p>Escaneie o QR Code no aplicativo do seu banco para autorizar os pagamentos recorrentes.</p>
+                        <img
+                            src="data:image/png;base64,<?php echo htmlspecialchars((string) $attempt['pix_encoded_image'], ENT_QUOTES, 'UTF-8'); ?>"
+                            alt="QR Code Pix Automático"
+                            style="width: min(100%, 320px);"
+                        >
+                        <div class="input-group">
+                            <input class="form-control" id="onboardingPixPayload" value="<?php echo htmlspecialchars((string) $attempt['pix_payload'], ENT_QUOTES, 'UTF-8'); ?>" readonly>
+                            <button class="btn btn-outline-secondary" type="button" id="copyOnboardingPix">Copiar</button>
+                        </div>
+                        <?php if (!empty($attempt['pix_expiration_at'])): ?>
+                            <small>QR Code válido até <?php echo htmlspecialchars(date('d/m/Y H:i', strtotime($attempt['pix_expiration_at'])), ENT_QUOTES, 'UTF-8'); ?>.</small>
+                        <?php endif; ?>
+                        <p id="onboardingPaymentStatus" role="status">Aguardando a autorização e a confirmação do pagamento.</p>
+                        <a class="btn btn-success d-none" id="onboardingRetryLink" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos">Voltar à seleção de planos</a>
+                    <?php else: ?>
+                        <span class="loader" aria-hidden="true"></span>
+                        <h3 class="h5">Aguardando confirmação do pagamento</h3>
+                        <p id="onboardingPaymentStatus" role="status">
+                            <?php echo $isCreditCardAttempt
+                                ? 'A operadora está processando a cobrança no cartão.'
+                                : ($attempt['status'] === 'REQUEST_UNKNOWN'
+                                    ? 'A solicitação está sendo verificada. Não envie outra contratação.'
+                                    : 'Estamos preparando os dados do Pix Automático. Esta página será atualizada automaticamente.'); ?>
+                        </p>
+                        <a class="btn btn-success d-none" id="onboardingRetryLink" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos">Voltar à seleção de planos</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <?php if ($attempt['status'] !== 'FAILED'): ?>
+        <script>
+            (function () {
+                var statusElement = document.getElementById('onboardingPaymentStatus');
+                var retryLink = document.getElementById('onboardingRetryLink');
+                var attemptToken = '<?php echo $escapedAttemptToken; ?>';
+                var csrfToken = '<?php echo $csrfToken; ?>';
+                var statusUrl = '<?php echo INCLUDE_PATH_DASHBOARD; ?>back-end/asaas/status_pagamento.php';
+                var confirmationUrl = '<?php echo INCLUDE_PATH_DASHBOARD; ?>pagamento-confirmado?attempt=' + encodeURIComponent(attemptToken);
+
+                function pollStatus() {
+                    var body = new URLSearchParams({
+                        attempt_token: attemptToken,
+                        csrf_token: csrfToken
+                    });
+
+                    fetch(statusUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                        body: body.toString(),
+                        credentials: 'same-origin'
+                    })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Payment status could not be checked.');
+                        }
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        if (data.status === 'active') {
+                            window.location.href = confirmationUrl;
+                            return;
+                        }
+
+                        if (data.status === 'payment_received_authorization_refused') {
+                            statusElement.textContent = 'O pagamento foi recebido, mas a autorização recorrente foi recusada. Não faça outro pagamento; entre em contato com o suporte.';
+                        } else if (data.status === 'authorization_refused') {
+                            statusElement.textContent = 'A autorização Pix Automático foi recusada. Volte à seleção de planos para iniciar uma nova tentativa.';
+                            retryLink.classList.remove('d-none');
+                        } else if (data.status === 'payment_failed') {
+                            statusElement.textContent = 'O pagamento não foi aprovado. Volte à seleção de planos para tentar novamente.';
+                            retryLink.classList.remove('d-none');
+                        } else if (data.status === 'payment_received_auth_pending') {
+                            statusElement.textContent = 'Pagamento recebido. Aguardando a confirmação da autorização recorrente.';
+                        } else if (data.status === 'verification_pending') {
+                            statusElement.textContent = 'A confirmação ainda está sendo verificada. Não envie outra contratação.';
+                        }
+                    })
+                    .catch(function () {
+                        statusElement.textContent = 'Não foi possível atualizar o status agora. Continuaremos tentando automaticamente.';
+                    });
+                }
+
+                var copyButton = document.getElementById('copyOnboardingPix');
+                if (copyButton) {
+                    copyButton.addEventListener('click', function () {
+                        var payload = document.getElementById('onboardingPixPayload').value;
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            navigator.clipboard.writeText(payload).catch(function () {
+                                document.getElementById('onboardingPixPayload').select();
+                                document.execCommand('copy');
+                            });
+                        } else {
+                            document.getElementById('onboardingPixPayload').select();
+                            document.execCommand('copy');
+                        }
+                    });
+                }
+
+                pollStatus();
+                window.setInterval(pollStatus, 10000);
+            }());
+        </script>
+    <?php endif; ?>
+    <?php
+    return;
+}
+
     $shop_id = $id;
 
     if (isset($_GET['s'])) {
@@ -34,6 +222,29 @@
 
     // Obtenção do resultado
     $result = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($result && isset($s)) {
+        $attemptStmt = $conn_pdo->prepare(
+            'SELECT attempt.resume_token
+             FROM tb_subscription_attempts attempt
+             WHERE attempt.local_subscription_id = :local_subscription_id
+               AND attempt.shop_id = :shop_id
+             LIMIT 1'
+        );
+        $attemptStmt->execute([
+            ':local_subscription_id' => (int) $result['id'],
+            ':shop_id' => (int) $shop_id
+        ]);
+        $onboardingAttemptToken = $attemptStmt->fetchColumn();
+
+        if ($onboardingAttemptToken) {
+            header(
+                'Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento?attempt=' .
+                rawurlencode($onboardingAttemptToken)
+            );
+            return;
+        }
+    }
 
     // Verificação se a consulta retornou algum resultado
     if ($result) {

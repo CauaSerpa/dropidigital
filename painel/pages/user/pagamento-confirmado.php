@@ -1,4 +1,98 @@
 <?php
+    if (isset($_GET['attempt'])) {
+        $attemptToken = (string) $_GET['attempt'];
+        if (!preg_match('/^[a-f0-9]{64}$/', $attemptToken)) {
+            http_response_code(404);
+            exit('Assinatura não encontrada.');
+        }
+
+        $confirmationStmt = $conn_pdo->prepare(
+            'SELECT attempt.status AS attempt_status, attempt.plan_interval_id,
+                    sub.id, sub.value, sub.billing_type, sub.cycle, sub.due_date, sub.status AS subscription_status,
+                    plan.name AS plan_name, shop.onboarding_status, shop.onboarding_plan_interval_id
+             FROM tb_subscription_attempts attempt
+             INNER JOIN tb_shop shop
+                 ON shop.id = attempt.shop_id
+             INNER JOIN tb_shop_users su
+                 ON su.shop_id = attempt.shop_id
+                AND su.user_id = attempt.user_id
+             INNER JOIN tb_subscriptions sub
+                 ON sub.id = attempt.local_subscription_id
+                AND sub.shop_id = attempt.shop_id
+             INNER JOIN tb_plans_interval plan_interval
+                 ON plan_interval.id = attempt.plan_interval_id
+             INNER JOIN tb_plans plan
+                 ON plan.id = plan_interval.plan_id
+             WHERE attempt.resume_token = :resume_token
+               AND attempt.shop_id = :shop_id
+               AND attempt.user_id = :user_id
+             LIMIT 1'
+        );
+        $confirmationStmt->execute([
+            ':resume_token' => $attemptToken,
+            ':shop_id' => (int) $id,
+            ':user_id' => (int) $user_id
+        ]);
+        $confirmation = $confirmationStmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$confirmation) {
+            http_response_code(404);
+            exit('Assinatura não encontrada.');
+        }
+
+        if (
+            $confirmation['attempt_status'] !== 'ACTIVE'
+            || $confirmation['subscription_status'] !== 'RECEIVED'
+            || $confirmation['onboarding_status'] !== 'active'
+            || (int) $confirmation['plan_interval_id'] !== (int) $confirmation['onboarding_plan_interval_id']
+        ) {
+            header('Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento?attempt=' . rawurlencode($attemptToken));
+            return;
+        }
+
+        $cycleLabel = $confirmation['cycle'] === 'YEARLY' ? 'Anual' : 'Mensal';
+        $paymentMethodLabel = $confirmation['billing_type'] === 'CREDIT_CARD' ? 'Cartão de crédito' : 'Pix Automático';
+        ?>
+        <div class="container py-4">
+            <div class="card mx-auto" style="max-width: 760px;">
+                <div class="card-body p-4 p-md-5 text-center">
+                    <div class="text-success mb-3" aria-hidden="true">
+                        <i class="bx bx-check-circle" style="font-size: 4rem;"></i>
+                    </div>
+                    <h1 class="h3">Pagamento confirmado!</h1>
+                    <p class="mb-4">
+                        Sua assinatura do plano
+                        <strong><?php echo htmlspecialchars($confirmation['plan_name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                        está ativa. Você já pode acessar sua loja.
+                    </p>
+                    <div class="border rounded p-3 text-start">
+                        <div class="d-flex justify-content-between gap-3">
+                            <span>Valor</span>
+                            <strong>R$ <?php echo number_format((float) $confirmation['value'], 2, ',', '.'); ?></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 mt-2">
+                            <span>Periodicidade</span>
+                            <strong><?php echo $cycleLabel; ?></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 mt-2">
+                            <span>Forma de pagamento</span>
+                            <strong><?php echo $paymentMethodLabel; ?></strong>
+                        </div>
+                        <?php if (!empty($confirmation['due_date'])): ?>
+                            <div class="d-flex justify-content-between gap-3 mt-2">
+                                <span>Próximo pagamento</span>
+                                <strong><?php echo htmlspecialchars(date('d/m/Y', strtotime($confirmation['due_date'])), ENT_QUOTES, 'UTF-8'); ?></strong>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                    <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>" class="btn btn-success mt-4">Ir ao painel</a>
+                </div>
+            </div>
+        </div>
+        <?php
+        return;
+    }
+
     $shop_id = $id;
 
     if (isset($_GET['s'])) {

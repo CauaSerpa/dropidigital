@@ -23,6 +23,39 @@ if (in_array($onboardingShop['onboarding_status'], ['complete', 'active'], true)
 }
 
 if ($onboardingShop['onboarding_status'] === 'payment_pending') {
+    require_once __DIR__ . '/../../back-end/asaas/subscription_onboarding.php';
+    $openStatuses = asaas_onboarding_open_attempt_statuses();
+    $placeholders = [];
+    $attemptParameters = [
+        ':shop_id' => (int) $shop_id,
+        ':user_id' => (int) $user_id
+    ];
+    foreach ($openStatuses as $index => $status) {
+        $placeholder = ':status_' . $index;
+        $placeholders[] = $placeholder;
+        $attemptParameters[$placeholder] = $status;
+    }
+
+    $attemptStmt = $conn_pdo->prepare(
+        'SELECT resume_token
+         FROM tb_subscription_attempts
+         WHERE shop_id = :shop_id
+           AND user_id = :user_id
+           AND status IN (' . implode(', ', $placeholders) . ')
+         ORDER BY id DESC
+         LIMIT 1'
+    );
+    $attemptStmt->execute($attemptParameters);
+    $pendingAttempt = $attemptStmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($pendingAttempt) {
+        header(
+            'Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento?attempt=' .
+            rawurlencode($pendingAttempt['resume_token'])
+        );
+        exit;
+    }
+
     $subscriptionStmt = $conn_pdo->prepare(
         'SELECT subscription_id
          FROM tb_subscriptions
@@ -139,6 +172,7 @@ $plans = $plansStmt->fetchAll(PDO::FETCH_ASSOC);
                                 </ul>
                             <?php endif; ?>
                             <form class="mt-auto" method="POST" action="<?php echo INCLUDE_PATH_DASHBOARD; ?>back-end/select-onboarding-plan.php">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <input type="hidden" name="plan_interval_id" value="<?php echo (int) $plan['id']; ?>">
                                 <button type="submit" class="btn btn-success w-100">Selecionar plano</button>
                             </form>

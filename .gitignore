@@ -78,6 +78,7 @@ Desktop.ini
 *.sql.gz
 *.sql.zip
 !painel/migrations/2026_12_04_add_shop_onboarding_status.sql
+!painel/migrations/2026_12_05_create_asaas_onboarding_tables.sql
 
 # ==========================================
 # Arquivos temporários

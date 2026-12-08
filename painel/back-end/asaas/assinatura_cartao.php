@@ -1,95 +1,109 @@
 <?php
-function asaas_CriarAssinaturaCartao($customer_id, $dataForm, $config) {
-    include('config.php');
 
-	$expiry = explode("/", $dataForm["credit_card_expiration"]);
+require_once __DIR__ . '/api_client.php';
 
-	// Passando valor do cpfCnpj
-	$dataForm['cpfCnpj'] = $dataForm['docNumber'];
+function asaas_CriarAssinaturaCartaoApi($customerId, array $dataForm, array $config, ?string $externalReference = null): array
+{
+    $expiration = preg_replace('/\D/', '', (string) ($dataForm['credit_card_expiration'] ?? ''));
+    $number = preg_replace('/\D/', '', (string) ($dataForm['credit_card_number'] ?? ''));
+    $securityCode = preg_replace('/\D/', '', (string) ($dataForm['credit_card_ccv'] ?? ''));
 
-	$curl = curl_init();
-	
-	$fields = [
-		"customer" => $customer_id,
-		"billingType" => "CREDIT_CARD",
-		"nextDueDate" => date('Y-m-d'),
-		"value" => $dataForm["value"],
-		"cycle" => $dataForm["period"],
-		"description" => "Plano de assinatura",
-		"creditCard" => [
-			"holderName" => $dataForm["credit_card_owner"],
-			"number" => $dataForm["credit_card_number"],
-			"expiryMonth" => trim($expiry[0]),
-			"expiryYear" => trim($expiry[1]),
-			"ccv" => $dataForm["credit_card_ccv"]
-		],
-		"creditCardHolderInfo" => [
-			"name" => $dataForm["name"],
-			"email" => $dataForm["email"],
-			"cpfCnpj" => $dataForm["cpfCnpj"],
-			"postalCode" => $dataForm["postalCode"],
-			"addressNumber" => $dataForm["addressNumber"],
-			"phone" => $dataForm["mobilePhone"]
-		]
-	];
-	
-	curl_setopt_array($curl, array(
-		CURLOPT_URL => $config['asaas_api_url'].'subscriptions',
-		CURLOPT_RETURNTRANSFER => true,
-		CURLOPT_ENCODING => '',
-		CURLOPT_MAXREDIRS => 10,
-		CURLOPT_TIMEOUT => 0,
-		CURLOPT_FOLLOWLOCATION => true,
-		CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-		CURLOPT_CUSTOMREQUEST => 'POST',
-		CURLOPT_POSTFIELDS => json_encode($fields),
-		CURLOPT_HTTPHEADER => array(
-			'Content-Type: application/json',
-			'access_token: '.$config['asaas_api_key']
-		)
-	));
-	
-	$response = curl_exec($curl);
-	
-	curl_close($curl);
-	
-	$retorno = json_decode($response, true);
-	
-	// Verifica se a resposta foi decodificada corretamente e se a chave 'object' existe
-    if (json_last_error() === JSON_ERROR_NONE) {
-		if($retorno['object'] == 'subscription') {
-
-			$tabela = 'tb_subscriptions';
-
-			$stmt = $conn->prepare("INSERT INTO $tabela (shop_id, plan_id, customer_id, subscription_id, value, billing_type, status, start_date, due_date, cycle, credit_card_number, credit_card_flag) VALUES (
-				:shop_id, :plan_id, :customer_id, :subscription_id, :value, :billing_type, :status, :start_date, :due_date, :cycle, :credit_card_number, :credit_card_flag)");
-			
-			// Bind dos parâmetros
-			$stmt->bindParam(':shop_id', $dataForm["shop_id"], PDO::PARAM_INT);
-			$stmt->bindParam(':plan_id', $dataForm['plan_id'], PDO::PARAM_STR);
-			$stmt->bindParam(':customer_id', $customer_id, PDO::PARAM_STR);
-			$stmt->bindParam(':subscription_id', $retorno['id'], PDO::PARAM_STR);
-			$stmt->bindParam(':value', $retorno['value'], PDO::PARAM_STR);
-			$stmt->bindParam(':billing_type', $retorno['billingType'], PDO::PARAM_STR);
-			$stmt->bindParam(':status', $retorno['status'], PDO::PARAM_STR);
-			$stmt->bindParam(':start_date', $retorno['dateCreated'], PDO::PARAM_STR);
-			$stmt->bindParam(':due_date', $retorno['nextDueDate'], PDO::PARAM_STR);
-			$stmt->bindParam(':cycle', $retorno['cycle'], PDO::PARAM_STR);
-			$stmt->bindParam(':credit_card_number', $retorno['creditCard']['creditCardNumber'], PDO::PARAM_STR);
-			$stmt->bindParam(':credit_card_flag', $retorno['creditCard']['creditCardBrand'], PDO::PARAM_STR);
-		
-			// Executando o update
-			$stmt->execute();
-
-			return $retorno['id'];
-		} else {
-            // Se a chave 'object' não existir ou não for 'subscription', exibe a resposta
-            echo json_encode($retorno, true);
-            exit();
-        }
+    if (strlen($expiration) === 4) {
+        $month = substr($expiration, 0, 2);
+        $year = '20' . substr($expiration, 2, 2);
+    } elseif (strlen($expiration) === 6) {
+        $month = substr($expiration, 0, 2);
+        $year = substr($expiration, 2, 4);
     } else {
-        // Se houver um erro na decodificação do JSON, exibe a resposta bruta
-        echo json_encode($response, true);
-        exit();
+        throw new InvalidArgumentException('Credit card expiration is invalid.');
     }
+
+    $cycle = strtoupper((string) ($dataForm['period'] ?? ''));
+    if (!in_array($cycle, ['MONTHLY', 'YEARLY'], true)) {
+        throw new InvalidArgumentException('Subscription cycle is invalid.');
+    }
+
+    $fields = [
+        'customer' => $customerId,
+        'billingType' => 'CREDIT_CARD',
+        'nextDueDate' => date('Y-m-d'),
+        'value' => $dataForm['value'],
+        'cycle' => $cycle,
+        'description' => 'Plano de assinatura',
+        'creditCard' => [
+            'holderName' => trim((string) ($dataForm['credit_card_owner'] ?? '')),
+            'number' => $number,
+            'expiryMonth' => $month,
+            'expiryYear' => $year,
+            'ccv' => $securityCode
+        ],
+        'creditCardHolderInfo' => [
+            'name' => $dataForm['name'],
+            'email' => $dataForm['email'],
+            'cpfCnpj' => $dataForm['docNumber'],
+            'postalCode' => preg_replace('/\D/', '', (string) $dataForm['postalCode']),
+            'addressNumber' => (string) $dataForm['addressNumber'],
+            'addressComplement' => $dataForm['complement'] ?? null,
+            'phone' => $dataForm['mobilePhone'] ?: ($dataForm['phone'] ?? '')
+        ]
+    ];
+
+    if ($externalReference !== null) {
+        $fields['externalReference'] = $externalReference;
+    }
+
+    $response = asaas_api_request('POST', 'subscriptions', $config, $fields);
+    $subscription = $response['body'];
+    if (($subscription['object'] ?? '') !== 'subscription' || empty($subscription['id'])) {
+        throw new AsaasApiException('Asaas subscription response is incomplete.', $response['http_status'], true);
+    }
+
+    if (
+        (!empty($subscription['customer']) && $subscription['customer'] !== $customerId)
+        || ($externalReference !== null && !empty($subscription['externalReference']) && $subscription['externalReference'] !== $externalReference)
+        || (!empty($subscription['billingType']) && $subscription['billingType'] !== 'CREDIT_CARD')
+        || (isset($subscription['value']) && abs((float) $subscription['value'] - (float) $dataForm['value']) > 0.01)
+        || (!empty($subscription['cycle']) && $subscription['cycle'] !== $cycle)
+    ) {
+        throw new AsaasApiException('Asaas subscription response did not match the request.', $response['http_status'], true);
+    }
+
+    return $subscription;
+}
+
+function asaas_CriarAssinaturaCartao($customer_id, $dataForm, $config)
+{
+    include_once __DIR__ . '/config.php';
+
+    try {
+        $retorno = asaas_CriarAssinaturaCartaoApi($customer_id, $dataForm, $config);
+    } catch (Throwable $exception) {
+        error_log('Asaas subscription creation failed for legacy flow.');
+        http_response_code(502);
+        echo json_encode(['errors' => [['description' => 'Não foi possível criar a assinatura.']]], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $stmt = $conn->prepare(
+        'INSERT INTO tb_subscriptions
+         (shop_id, plan_id, customer_id, subscription_id, value, billing_type, status, start_date, due_date, cycle, credit_card_number, credit_card_flag)
+         VALUES
+         (:shop_id, :plan_id, :customer_id, :subscription_id, :value, :billing_type, :status, :start_date, :due_date, :cycle, :credit_card_number, :credit_card_flag)'
+    );
+    $stmt->execute([
+        ':shop_id' => (int) $dataForm['shop_id'],
+        ':plan_id' => (int) $dataForm['plan_id'],
+        ':customer_id' => $customer_id,
+        ':subscription_id' => $retorno['id'],
+        ':value' => (string) $retorno['value'],
+        ':billing_type' => $retorno['billingType'],
+        ':status' => $retorno['status'],
+        ':start_date' => $retorno['dateCreated'],
+        ':due_date' => $retorno['nextDueDate'],
+        ':cycle' => $retorno['cycle'],
+        ':credit_card_number' => $retorno['creditCard']['creditCardNumber'] ?? null,
+        ':credit_card_flag' => $retorno['creditCard']['creditCardBrand'] ?? null
+    ]);
+
+    return $retorno['id'];
 }

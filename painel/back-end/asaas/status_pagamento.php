@@ -1,6 +1,7 @@
 <?php
 session_start();
 include_once('../../../config.php');
+require_once __DIR__ . '/subscription_onboarding.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -17,6 +18,89 @@ if (empty($_SESSION['user_id']) || empty($_SESSION['shop_id'])) {
 
 $userId = (int) $_SESSION['user_id'];
 $shopId = (int) $_SESSION['shop_id'];
+
+if (isset($_POST['attempt_token'])) {
+    $sessionToken = (string) ($_SESSION['csrf_token'] ?? '');
+    $submittedToken = (string) ($_POST['csrf_token'] ?? '');
+    if ($sessionToken === '' || !hash_equals($sessionToken, $submittedToken)) {
+        respondPaymentStatus(419, 'csrf_expired');
+    }
+
+    $attemptToken = (string) $_POST['attempt_token'];
+    if (!preg_match('/^[a-f0-9]{64}$/', $attemptToken)) {
+        respondPaymentStatus(400, 'invalid_attempt');
+    }
+
+    $attempt = asaas_onboarding_find_attempt_for_user($conn_pdo, $attemptToken, $shopId, $userId);
+    if (!$attempt) {
+        respondPaymentStatus(404, 'attempt_not_found');
+    }
+
+    try {
+        $activatedUserId = asaas_onboarding_process_pending_events($conn_pdo, (int) $attempt['id']);
+        if ($activatedUserId !== null) {
+            try {
+                asaas_onboarding_award_referral($activatedUserId);
+            } catch (Throwable $exception) {
+                error_log('Referral reward processing failed after onboarding activation.');
+            }
+        }
+    } catch (Throwable $exception) {
+        error_log('Onboarding payment event processing failed.');
+        respondPaymentStatus(503, 'verification_unavailable');
+    }
+
+    $attemptStmt = $conn_pdo->prepare(
+        'SELECT attempt.status, attempt.initial_payment_status, attempt.authorization_status,
+                shop.onboarding_status, shop.onboarding_plan_interval_id
+         FROM tb_subscription_attempts attempt
+         INNER JOIN tb_shop shop ON shop.id = attempt.shop_id
+         INNER JOIN tb_shop_users su
+             ON su.shop_id = shop.id
+            AND su.user_id = :user_id
+         WHERE attempt.id = :attempt_id
+           AND attempt.shop_id = :shop_id
+         LIMIT 1'
+    );
+    $attemptStmt->execute([
+        ':user_id' => $userId,
+        ':attempt_id' => (int) $attempt['id'],
+        ':shop_id' => $shopId
+    ]);
+    $currentAttempt = $attemptStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$currentAttempt) {
+        respondPaymentStatus(404, 'attempt_not_found');
+    }
+
+    $attemptStatus = $currentAttempt['status'];
+    if (
+        $attemptStatus === 'ACTIVE'
+        && $currentAttempt['onboarding_status'] === 'active'
+        && (int) $currentAttempt['onboarding_plan_interval_id'] === (int) $attempt['plan_interval_id']
+    ) {
+        $clientStatus = 'active';
+    } elseif ($attemptStatus === 'AUTHORIZATION_REFUSED_AFTER_PAYMENT') {
+        $clientStatus = 'payment_received_authorization_refused';
+    } elseif ($attemptStatus === 'AUTHORIZATION_REFUSED') {
+        $clientStatus = 'authorization_refused';
+    } elseif ($attemptStatus === 'PAYMENT_FAILED' || $attemptStatus === 'FAILED') {
+        $clientStatus = 'payment_failed';
+    } elseif ($attemptStatus === 'PAYMENT_RECEIVED_AUTH_PENDING') {
+        $clientStatus = 'payment_received_auth_pending';
+    } elseif ($attemptStatus === 'REQUEST_UNKNOWN' || $attemptStatus === 'CREATING') {
+        $clientStatus = 'verification_pending';
+    } else {
+        $clientStatus = 'waiting_payment';
+    }
+
+    echo json_encode([
+        'status' => $clientStatus,
+        'payment_received' => $currentAttempt['initial_payment_status'] === 'RECEIVED',
+        'authorization_status' => $currentAttempt['authorization_status']
+    ]);
+    exit;
+}
+
 $isSubscription = isset($_POST['subscription_id']);
 $asaasId = trim((string) ($isSubscription ? $_POST['subscription_id'] : ($_POST['payment_id'] ?? '')));
 
@@ -56,6 +140,23 @@ $localPayment = $ownershipStmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$localPayment) {
     respondPaymentStatus(404, 'payment_not_found');
+}
+
+if ($isSubscription) {
+    $onboardingAttemptStmt = $conn_pdo->prepare(
+        'SELECT 1
+         FROM tb_subscription_attempts attempt
+         WHERE attempt.local_subscription_id = :subscription_id
+           AND attempt.shop_id = :shop_id
+         LIMIT 1'
+    );
+    $onboardingAttemptStmt->execute([
+        ':subscription_id' => (int) $localPayment['id'],
+        ':shop_id' => $shopId
+    ]);
+    if ($onboardingAttemptStmt->fetchColumn()) {
+        respondPaymentStatus(409, 'onboarding_attempt_status_required');
+    }
 }
 
 $curl = curl_init();
