@@ -2131,10 +2131,7 @@ $(document).ready(function() {
             }
             
             // Analise a rota e determine qual página carregar
-            if ($route === "nova" && in_array($shop_id, [25, 142])) {
-                // Nova página inicial da loja
-                include_once('pages/nova.php');
-            } elseif (empty($route)) {
+            if (empty($route)) {
                 // Página inicial da loja
                 include_once('pages/loja.php');
             } elseif (@$product) {

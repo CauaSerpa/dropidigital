@@ -1,551 +1,627 @@
-<div class="container highlight-center">
-    <div class="row px-4">
-        <?php
-            // Valores possíveis para os checkboxes
-            $valoresPossiveis = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
-
-            // Valores do banco de dados (simulando)
-            $valoresDoBanco = $center_highlight_images;
-
-            // Convertendo a string do banco de dados em um array
-            $valoresArray = explode(", ", $valoresDoBanco);
-
-            // Array de URLs de imagens correspondentes aos valores
-            $imagens = [
-                "1" => INCLUDE_PATH . "assets/loja/tarjas/01.jpg",
-                "2" => INCLUDE_PATH . "assets/loja/tarjas/02.jpg",
-                "3" => INCLUDE_PATH . "assets/loja/tarjas/03.jpg",
-                "4" => INCLUDE_PATH . "assets/loja/tarjas/04.jpg",
-                "5" => INCLUDE_PATH . "assets/loja/tarjas/05.jpg",
-                "6" => INCLUDE_PATH . "assets/loja/tarjas/06.jpg",
-                "7" => INCLUDE_PATH . "assets/loja/tarjas/07.jpg",
-                "8" => INCLUDE_PATH . "assets/loja/tarjas/08.jpg",
-                "9" => INCLUDE_PATH . "assets/loja/tarjas/09.jpg",
-                "10" => INCLUDE_PATH . "assets/loja/tarjas/10.jpg",
-                "11" => INCLUDE_PATH . "assets/loja/tarjas/11.jpg",
-                "12" => INCLUDE_PATH . "assets/loja/tarjas/12.jpg"
-            ];
-
-            // Função para marcar os checkboxes
-            function marcarCheckbox1($valor, $valoresArray, $imagens) {
-                if (in_array($valor, $valoresArray)) {
-                    echo "<div class='col-sm-4 highlight'>";
-                    echo    "<div class='d-flex justify-content-center'>";
-                    echo        "<img src='{$imagens[$valor]}' alt='Tarja {$valor}'>";
-                    echo    "</div>";
-                    echo "</div>";
-                }
-            }
-
-            // Criando os checkboxes e marcando aqueles cujos valores correspondem aos do banco de dados
-            foreach ($valoresPossiveis as $valor) {
-                marcarCheckbox1($valor, $valoresArray, $imagens);
-            }
-        ?>
-    </div>
-</div>
-
 <?php
-    // Função para buscar e dividir as imagens em dois conjuntos
-    function dividirImagens($conn_pdo, $shop_id, $location) {
-        // Nome da tabela para a busca
-        $tabela = 'tb_banner_info';
+// ======================================================
+// NOVA HOME: PRODUTOS ORGANIZADOS POR CATEGORIA
+// Scroll horizontal nativo + Ctrl + roda do mouse
+// ======================================================
 
-        $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id AND status = :status AND location = :location ORDER BY id ASC";
+// Idioma atual
+$language = match ($languageSegment) {
+    'en/' => 'en',
+    'de/' => 'de',
+    'pt/' => 'pt',
+    default => null
+};
 
-        // Preparar e executar a consulta
-        $stmt = $conn_pdo->prepare($sql);
-        $stmt->bindParam(':shop_id', $shop_id);
-        $stmt->bindValue(':status', 1);
-        $stmt->bindParam(':location', $location);
-        $stmt->execute();
+// Categorias principais que possuem produtos no idioma atual
+$sql = "
+    SELECT
+        c.id,
+        c.name,
+        c.link
+    FROM tb_categories c
+    WHERE c.shop_id = :shop_id
+      AND c.status = 1
+      AND (c.parent_category = 1 OR c.parent_category IS NULL)
+";
 
-        // Recuperar os resultados
-        $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$params = [
+    ':shop_id' => $shop_id
+];
 
-        // Dividir as imagens em dois conjuntos
-        $conjunto1 = array();
-        $conjunto2 = array();
+// Filtra as categorias conforme o idioma dos produtos associados
+if ($language !== null) {
+    $sql .= "
+        AND EXISTS (
+            SELECT 1
+            FROM tb_product_categories pc
+            INNER JOIN tb_products p
+                ON p.id = pc.product_id
+                AND p.shop_id = pc.shop_id
+            WHERE pc.shop_id = c.shop_id
+              AND pc.category_id = c.id
+              AND p.status = 1
+              AND p.language = :language
+            LIMIT 1
+        )
+    ";
 
-        // Variável de controle para alternar entre conjuntos
-        $alternarConjunto = true;
+    $params[':language'] = $language;
+}
 
-        // Loop através dos resultados e dividir as imagens
-        foreach ($resultados as $banner) {
-            // Consulta SQL para selecionar todas as imagens com base no ID
-            $sql = "SELECT * FROM tb_banner_img WHERE banner_id = :banner_id ORDER BY id ASC";
+$sql .= "
+    ORDER BY c.id ASC
+    LIMIT 10
+";
 
-            // Preparar e executar a consulta
-            $stmt = $conn_pdo->prepare($sql);
-            $stmt->bindParam(':banner_id', $banner['id']);
-            $stmt->execute();
+$stmt = $conn_pdo->prepare($sql);
+$stmt->execute($params);
 
-            // Recuperar os resultados
-            $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            // Adicionar as imagens aos conjuntos alternadamente
-            foreach ($imagens as $imagem) {
-                if ($alternarConjunto) {
-                    $conjunto1[] = $imagem;
-                } else {
-                    $conjunto2[] = $imagem;
-                }
-                $alternarConjunto = !$alternarConjunto;
-            }
-        }
+// ======================================================
+// FORMATAÇÃO DE PREÇOS
+// ======================================================
 
-        return array($conjunto1, $conjunto2);
-    }
+function formatHomePrice($price, $language)
+{
+    $symbol = match ($language) {
+        'pt', 'pt_br' => 'R$ ',
+        'es', 'es_mx', 'en', 'en_us' => '$ ',
+        'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
+        default => 'R$ '
+    };
 
-    // Exibir as imagens do primeiro conjunto
-    echo '<div class="container">';
-    echo '    <div class="row g-4 p-4">';
-    $conjuntos = dividirImagens($conn_pdo, $shop_id, 'shelf-banner');
-    foreach ($conjuntos[0] as $imagem) {
-        echo '    <a href="' . $banner['link'] . '" target="' . $banner['target'] . '" class="col-md-6">';
-        echo '        <div class="card border-0">';
-        echo '            <img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/banners/' . $imagem['banner_id'] . '/' . $imagem['image_name'] . '" alt="' . $banner['name'] . '" class="card-img-top shelf-banner" style="height: 245.81px; object-fit: cover;">';
-        echo '        </div>';
-        echo '    </a>';
-    }
-    echo '    </div>';
-    echo '</div>';
-?>
-
-<?php
-    // Nome da tabela para a busca
-    $tabela = 'tb_categories';
-
-    $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id AND status = :status AND parent_category = :parent_category ORDER BY position ASC";
-
-    // Preparar e executar a consulta
-    $stmt = $conn_pdo->prepare($sql);
-    $stmt->bindParam(':shop_id', $shop_id);
-    $stmt->bindValue(':status', 1);
-    $stmt->bindValue(':parent_category', 1);
-    $stmt->execute();
-
-    // Recuperar os categories
-    $categories = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    if ($categories) {
+    return $symbol . number_format((float) $price, 2, ',', '.');
+}
 ?>
 
 <style>
-    #categoriesCarousel.owl-carousel .owl-item img
-    {
-        height: auto;
+    /* ==================================================
+       SEÇÕES DE CATEGORIA
+    ================================================== */
+
+    .icon-link {
+        text-decoration: none !important;
     }
 
-    #loaderButton {
+    .category-products-section {
+        margin-bottom: 38px;
+    }
+
+    .category-products-section .info-carousel {
+        font-size: .875rem;
+        margin-bottom: 0;
+    }
+
+    .category-products-header {
         display: flex;
-        justify-content: center;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        margin-bottom: 18px;
     }
 
-    .loader {
-        width: 16px;
-        height: 16px;
-        border: 2.5px solid #FFF;
-        border-bottom-color: transparent !important;
-        border-radius: 50%;
-        display: inline-block;
-        box-sizing: border-box;
-        animation: rotation 1s linear infinite;
+    .category-products-header h4 {
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 600;
     }
 
-    @keyframes rotation {
-        0% {
-            transform: rotate(0deg);
+    .category-products-header .btn-all-products {
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+
+    /* ==================================================
+       SCROLL HORIZONTAL
+    ================================================== */
+
+    .category-products-track {
+        display: grid;
+        grid-auto-flow: column;
+
+        /* 5,2 produtos no computador */
+        grid-auto-columns: calc((100% - 75px) / 5.2);
+
+        gap: 15px;
+        width: 100%;
+        padding: 5px 0 15px;
+
+        overflow-x: auto;
+        overflow-y: hidden;
+
+        scroll-snap-type: x proximity;
+        scroll-behavior: smooth;
+
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+
+        scrollbar-width: thin;
+        scrollbar-color: #bdbdbd transparent;
+    }
+
+    /* Barra de rolagem para navegadores WebKit */
+    .category-products-track::-webkit-scrollbar {
+        height: 6px;
+    }
+
+    .category-products-track::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .category-products-track::-webkit-scrollbar-thumb {
+        background: #bdbdbd;
+        border-radius: 10px;
+    }
+
+    .category-products-track::-webkit-scrollbar-thumb:hover {
+        background: #888;
+    }
+
+    /* Cada produto */
+    .category-products-track .product-item {
+        min-width: 0;
+        height: 100%;
+        scroll-snap-align: start;
+        text-align: left;
+        margin-bottom: 0;
+    }
+
+    .category-products-track .product-link {
+        display: block;
+        height: 100%;
+        color: inherit;
+        text-decoration: none;
+    }
+
+
+    /* ==================================================
+       CARD DO PRODUTO
+    ================================================== */
+
+    .category-products-track .card {
+        height: 100%;
+        overflow: hidden;
+        border: none;
+    }
+
+    .category-products-track .product-image {
+        position: relative;
+        overflow: hidden;
+        aspect-ratio: 1 / 1;
+    }
+
+    .category-products-track .product-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: .6rem;
+    }
+
+    .category-products-track .card-body {
+        padding: 12px;
+    }
+
+    .category-products-track .card-title {
+        font-size: 0.95rem;
+        line-height: 1.4;
+        /* min-height: 2.8em; */
+
+        overflow: hidden;
+        text-align: left;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .category-products-track .card-price {
+        font-size: 1.1rem;
+        font-weight: 700;
+        margin: 0;
+    }
+
+    .category-products-track .card-btn {
+        font-size: .875rem;
+        font-weight: 600;
+        margin: 0;
+        line-height: 1.4;
+    }
+
+    .category-products-track .old-price {
+        font-size: 0.8rem;
+        text-decoration: line-through;
+        color: #888;
+    }
+
+    .category-products-track .card-discount {
+        position: absolute;
+        top: 4px;
+        right: 0;
+        left: auto;
+        width: max-content;
+        z-index: 1;
+
+        font-size: .75rem;
+        line-height: 2.2;
+
+        background: #000;
+        color: #fff;
+
+        padding: 0 4px;
+        border-radius: .3rem 0 0 .3rem;
+    }
+
+    /* ==================================================
+       TABLETS
+    ================================================== */
+
+    @media (max-width: 991px) {
+        .category-products-track {
+            grid-auto-columns: calc((100% - 45px) / 3.2);
         }
-        100% {
-            transform: rotate(360deg);
+    }
+
+
+    /* ==================================================
+       CELULARES
+    ================================================== */
+
+    @media (max-width: 575px) {
+
+        .category-products-section:not(:last-of-type) {
+            padding-bottom: 14px;
+            margin-bottom: 14px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .category-products-section:last-of-type {
+            margin-bottom: 28px;
+        }
+
+        .category-products-header {
+            margin-bottom: 12px;
+        }
+
+        .category-products-header h4 {
+            font-size: 1.1rem;
+        }
+
+        .category-products-header .btn-all-products {
+            font-size: 0.8rem;
+        }
+
+        .category-products-track {
+            /* 3,2 produtos no celular */
+            grid-auto-columns: calc((100% - 30px) / 3.4);
+
+            gap: 15px;
+
+            scrollbar-width: none;
+            padding-bottom: 10px;
+        }
+
+        .category-products-track::-webkit-scrollbar {
+            display: none;
+        }
+
+        .category-products-track .card-body {
+            padding: 9px;
+        }
+
+        .category-products-track .card-title {
+            font-size: 0.85rem;
+        }
+
+        .category-products-track .card-price {
+            font-size: 0.95rem;
         }
     }
 </style>
 
-<div class="container">
-    <div class="justify-content-center mb-3" style="text-align: -webkit-center;">
-        <h4 class="mb-3"><?= __('browse_departments') ?></h4>
-        <div style="width: 100px; height: 5px; background: #000;"></div>
-    </div>
-    <div class="owl-carousel p-4" id="categoriesCarousel">
-        <?php
-            // Loop através dos categories e exibir todas as colunas
-            foreach ($categories as $category) {
-                echo '<div class="item">';
-                echo '<div class="card border-0">';
-                echo '<a href="' . INCLUDE_PATH_LOJA . "c/" . $category['link'] . '" class="category-link">';
-                echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/category/' . $shop_id . '/image/' . $category['image'] . '" class="card-img-top rounded-circle" alt="' . $category['name'] . '">';
-                echo '<div class="card-body text-center">';
-                echo '<h5 class="card-title">' . $category['name'] . '</h5>';
-                echo '</div>';
-                echo '</a>';
-                echo '</div>';
-                echo '</div>';
-            }
-        ?>
-    </div>
-</div>
-
 <?php
- 
-    }
+    $sql = "
+        SELECT
+            facebook,
+            x,
+            pinterest,
+            instagram,
+            youtube,
+            tiktok,
+            whatsapp
+        FROM tb_shop
+        WHERE id = :id
+    ";
 
-?>
-
-<?php
-    // Número de produtos por página (200)
-    $limit = 200;
-    $page = isset($_GET['page']) ? intval($_GET['page']) : 1;
-    $offset = ($page - 1) * $limit;
-
-    // Nome da tabela para a busca
-    $tabela = 'tb_products';
-
-    $sql = "SELECT id, language, name, price, discount, link, without_price FROM $tabela WHERE shop_id = :shop_id AND status = :status AND emphasis = :emphasis";
-    
-    if ($languageSegment == 'en/' || $languageSegment == 'de/' || $languageSegment == 'pt/') {
-        $sql .= " AND language = :language";
-    }
-    
-    $sql .= " ORDER BY id ASC LIMIT :limit OFFSET :offset";
-
-    // Preparar e executar a consulta
     $stmt = $conn_pdo->prepare($sql);
-    $stmt->bindParam(':shop_id', $shop_id);
-    $stmt->bindValue(':status', 1);
-    $stmt->bindValue(':emphasis', 1);
-    
-    if ($languageSegment == 'en/') {
-    $stmt->bindValue(':language', 'en');
-    } else if ($languageSegment == 'de/') {
-    $stmt->bindValue(':language', 'de');
-    } else if ($languageSegment == 'pt/') {
-    $stmt->bindValue(':language', 'pt');
-    }
-    
-    $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
-    $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    $stmt->bindValue(':id', (int) $shop_id, PDO::PARAM_INT);
     $stmt->execute();
 
-    // Recuperar os resultados
-    $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    if ($resultados) {
+    $social_medias = $stmt->fetch(PDO::FETCH_ASSOC);
 ?>
 
-<style>
-    .listProducts .row
-    {
-        --bs-gutter-x: 1rem !important;
-        --bs-gutter-y: 1rem !important;
-    }
-</style>
+<?php
+    // Redes sociais disponíveis
+    $socialMedias = [
+        'instagram' => [
+            'name' => 'Instagram',
+            'icon' => 'fa-brands fa-instagram'
+        ],
+        'youtube' => [
+            'name' => 'YouTube',
+            'icon' => 'fa-brands fa-youtube'
+        ],
+        'whatsapp' => [
+            'name' => 'WhatsApp',
+            'icon' => 'fa-brands fa-whatsapp'
+        ],
+        'facebook' => [
+            'name' => 'Facebook',
+            'icon' => 'fa-brands fa-facebook-f'
+        ],
+        'x' => [
+            'name' => 'X',
+            'icon' => 'fa-brands fa-x-twitter'
+        ],
+        'pinterest' => [
+            'name' => 'Pinterest',
+            'icon' => 'fa-brands fa-pinterest'
+        ],
+        'tiktok' => [
+            'name' => 'TikTok',
+            'icon' => 'fa-brands fa-tiktok'
+        ]
+    ];
 
-<div class="listProducts container">
-    <div class="justify-content-center mb-3" style="text-align: -webkit-center;">
-        <div class="d-flex justify-content-center">
-            <h4 class="mb-3 me-3"><?= __('super_offers') ?></h4>
-            <p class="text-black-50"><?= __('super_offers_desc') ?></p>
-        </div>
-        <div style="width: 100px; height: 5px; background: #000;"></div>
-    </div>
+    // Redes sociais cadastradas
+    $activeSocialMedias = [];
 
-    <div class="row g-3 p-4" id="product-list">
-        <?php
-            // Loop através dos resultados e exibir todas as colunas
-            foreach ($resultados as $product) {
-                // Consulta SQL para selecionar todas as colunas com base no ID
-                $sql = "SELECT * FROM imagens WHERE usuario_id = :usuario_id ORDER BY id ASC LIMIT 1";
+    foreach ($socialMedias as $field => $social) {
 
-                // Preparar e executar a consulta
-                $stmt = $conn_pdo->prepare($sql);
-                $stmt->bindParam(':usuario_id', $product['id']);
-                $stmt->execute();
+        $url = trim($social_medias[$field] ?? '');
 
-                // Recuperar os resultados
-                $imagens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($url === '') {
+            continue;
+        }
 
-                // Formatacao da moeda
-                $currencySymbol = match ($product['language']) {
-                    'pt', 'pt_br' => 'R$ ',
-                    'es', 'es_mx' => '$ ',
-                    'de', 'fr', 'it', 'nl', 'pt_pt' => '€ ',
-                    'en', 'en_us' => '$ ',
-                    default => 'R$ ',
-                };
+        // Tratamento do número do WhatsApp
+        if ($field === 'whatsapp') {
 
-                // Formatação preço
-                $preco = $product['price'];
+            $number = preg_replace('/\D/', '', $url);
 
-                // Transforma o número no formato "R$ 149,90"
-                $price = $currencySymbol . number_format($preco, 2, ",", ".");
-
-                // Formatação preço com desconto
-                $desconto = $product['discount'];
-
-                // Transforma o número no formato "R$ 149,90"
-                $discount = $currencySymbol . number_format($desconto, 2, ",", ".");
-
-                // Calcula a porcentagem de desconto
-                if ($product['price'] != 0) {
-                    $porcentagemDesconto = (($product['price'] - $product['discount']) / $product['price']) * 100;
-                } else {
-                    // Lógica para lidar com o caso em que $product['price'] é zero
-                    $porcentagemDesconto = 0; // Ou outro valor padrão
-                }
-
-                // Arredonda o resultado para duas casas decimais
-                $porcentagemDesconto = round($porcentagemDesconto, 0);
-
-                if ($product['discount'] == "0.00") {
-                    $activeDiscount = "d-none";
-
-                    $priceAfterDiscount = $price;
-                } else {
-                    $activeDiscount = "";
-
-                    $priceAfterDiscount = $discount;
-                    $discount = $price;
-                }
-
-                if ($product['without_price']) {
-                    $priceAfterDiscount = "<a href='" . $link . "' class='btn btn-dark small px-3 py-1'>Saiba Mais</a>";
-                }
-
-                // Link do produto
-                $link = INCLUDE_PATH_LOJA . $product['link'];
-
-                echo '<div class="col-sm-3 numBanner d-grid">';
-                echo '<a href="' . $link . '" class="product-link d-grid">';
-                echo '<div class="card">';
-
-                if ($imagens) {
-                    foreach ($imagens as $imagem) {
-                        if (!empty($imagem['s3_path'])) {
-                            $product['imagem_url'] = CDN_BASE_URL . $imagem['s3_path'];
-                        } else {
-                            $product['imagem_url'] = CDN_BASE_URL . 'products/' . $imagem['usuario_id'] . '/' . $imagem['nome_imagem'];
-                        }
-
-                        echo '<div class="product-image">';
-                        echo '<span class="card-discount small ' . $activeDiscount . '">' . $porcentagemDesconto . '% OFF</span>';
-                        echo '<img src="' . $product['imagem_url'] . '" class="card-img-top" alt="' . $product['name'] . '">';
-                        echo '</div>';
-                    }
-                } else {
-                    echo '<div class="product-image">';
-                    echo '<span class="card-discount small ' . $activeDiscount . '">' . $porcentagemDesconto . '% OFF</span>';
-                    echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/imagens/no-image.jpg" class="card-img-top" alt="' . $product['name'] . '">';
-                    echo '</div>';
-                }
-
-                echo '<div class="card-body">';
-                echo '<p class="card-title mb-0">' . $product['name'] . '</p>';
-                echo '<div class="d-flex mb-3">';
-                echo '<small class="fw-semibold text-body-secondary text-decoration-line-through me-2 ' . $activeDiscount . '">' . $discount . '</small>';
-                echo '<h4 class="card-text">' . $priceAfterDiscount . '</h4>';
-                echo '</div>';
-                echo '</div>';
-                echo '</div>';
-                echo '</a>';
-                echo '</div>';
+            if (empty($number)) {
+                continue;
             }
-        ?>
+
+            $url = 'https://wa.me/' . $number;
+        }
+
+        // Validar URL
+        if (
+            !filter_var($url, FILTER_VALIDATE_URL) ||
+            !in_array(
+                strtolower(parse_url($url, PHP_URL_SCHEME) ?? ''),
+                ['http', 'https'],
+                true
+            )
+        ) {
+            continue;
+        }
+
+        $activeSocialMedias[] = [
+            'name' => $social['name'],
+            'icon' => $social['icon'],
+            'url' => $url
+        ];
+    }
+?>
+
+<?php if (!empty($activeSocialMedias)): ?>
+
+    <div class="d-flex flex-wrap gap-3 justify-content-center mb-3">
+
+        <?php foreach ($activeSocialMedias as $social): ?>
+
+            <a
+                href="<?php echo htmlspecialchars($social['url'], ENT_QUOTES, 'UTF-8'); ?>"
+                class="icon-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="<?php echo $social['name']; ?>"
+                aria-label="<?php echo $social['name']; ?>"
+            >
+                <i class="<?php echo $social['icon']; ?> fs-3"></i>
+            </a>
+
+        <?php endforeach; ?>
+
     </div>
 
-    <?php if (count($resultados) == $limit) : ?>
-        <div class="d-flex justify-content-center">
-            <button id="load-more" class="btn btn-dark fw-semibold px-4 py-2 d-flex align-items-center"><div class="loader me-2 d-none"></div><?= __('load_more') ?></button>
-        </div>
-    <?php endif; ?>
+<?php endif; ?>
+
+<div class="container category-products-container">
+
+    <?php foreach ($categories as $category): ?>
+
+        <?php
+            include './back-end/home_category_section.php';
+        ?>
+
+    <?php endforeach; ?>
+
 </div>
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script>
-$(document).ready(function() {
-    var offset = 100; // Começa após os 100 produtos iniciais
+<?php if (count($categories) === 10): ?>
 
-    $('#load-more').on('click', function() {
-        // Encontra o loader dentro do botão clicado e remove a classe d-none para mostrá-lo
-        var loader = $(this).find('.loader');
-        loader.removeClass('d-none');
+    <div class="load-more-categories-container text-center">
+
+        <button
+            type="button"
+            id="load-more-categories"
+            class="btn btn-dark px-4 py-2"
+            data-offset="10"
+        >
+            <?= __('load_more_categories') ?>
+        </button>
+
+    </div>
+
+<?php endif; ?>
+
+
+<!-- ======================================================
+     SCROLL COM CTRL + RODA DO MOUSE
+====================================================== -->
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const scrollAreas = document.querySelectorAll(
+        '[data-horizontal-scroll]'
+    );
+
+    scrollAreas.forEach(function (area) {
+
+        area.addEventListener('wheel', function (event) {
+
+            // Só intercepta quando Ctrl estiver pressionado
+            if (!event.ctrlKey) {
+                return;
+            }
+
+            // Evita o zoom padrão do navegador
+            event.preventDefault();
+
+            // Move horizontalmente conforme a roda do mouse
+            const movement = event.deltaY !== 0
+                ? event.deltaY
+                : event.deltaX;
+
+            area.scrollBy({
+                left: movement,
+                behavior: 'auto'
+            });
+
+        }, {
+            passive: false
+        });
+
+    });
+
+});
+</script>
+
+<!-- ======================================================
+     LISTAGEM DE CATEGORIAS
+====================================================== -->
+
+<script>
+jQuery(function ($) {
+
+    const button = $('#load-more-categories');
+
+    if (!button.length) {
+        return;
+    }
+
+    button.on('click', function () {
+
+        const currentButton = $(this);
+
+        if (currentButton.data('loading')) {
+            return;
+        }
+
+        const offset = parseInt(
+            currentButton.attr('data-offset'),
+            10
+        );
+
+        currentButton.data('loading', true);
+
+        const originalText = currentButton.text();
+
+        currentButton.prop('disabled', true);
+        currentButton.text('Carregando...');
+
 
         $.ajax({
-            type: "POST",
-            url: "./back-end/carregar_mais.php", // Substitua pelo caminho do arquivo PHP
+            url: './back-end/load_home_categories.php',
+            type: 'POST',
+            dataType: 'json',
+
             data: {
-                carregarMais: true,
-                shop_id: "<?php echo $shop_id; ?>",
-                url: "<?php echo INCLUDE_PATH_LOJA; ?>",
-                offset: offset
+                offset: offset,
+                shop_id: <?= $shop_id; ?>,
+                shop_url: "<?= INCLUDE_PATH_LOJA ?>"
             },
-            success: function(response) {
-                // Após o AJAX responder com sucesso, adiciona a classe d-none de volta ao loader para ocultá-lo
-                loader.addClass('d-none');
 
-                $('#product-list').append(response);
-                offset += 100;
+            success: function (response) {
 
-                // Verifica se não há mais produtos a serem carregados
-                if (response.trim() === '') {
-                    $('#load-more').addClass('d-none');
+                if (!response.success) {
+                    alert(
+                        response.message || 'Erro ao carregar categorias.'
+                    );
+                    return;
                 }
+
+                // Adicionar novas categorias
+                if (response.html) {
+
+                    $('.category-products-container').append(
+                        response.html
+                    );
+
+                }
+
+                // Atualizar offset
+                currentButton.attr(
+                    'data-offset',
+                    response.next_offset
+                );
+
+                // Remover botão quando não houver mais categorias
+                if (!response.has_more) {
+
+                    currentButton.closest(
+                        '.load-more-categories-container'
+                    ).remove();
+
+                }
+
             },
-            error: function (xhr, status, error) {
-                loader.addClass('d-none'); // Em caso de erro, também oculta o loader
-                alert("Erro ao carregar mais produtos. Por favor, tente novamente mais tarde.");
+
+            error: function (xhr) {
+
+                console.error(
+                    'Erro AJAX:',
+                    xhr.responseText
+                );
+
+                alert(
+                    'Não foi possível carregar mais categorias. Tente novamente.'
+                );
+
+            },
+
+            complete: function () {
+
+                if (!currentButton.closest('body').length) {
+                    return;
+                }
+
+                currentButton.data('loading', false);
+
+                currentButton.prop('disabled', false);
+                currentButton.text(originalText);
+
             }
+
         });
+
     });
+
 });
 </script>
-
-<?php
-    }
-?>
-
-<?php
-    foreach ($conjuntos[1] as $imagem) {
-    // Exibir as imagens do segundo conjunto
-    echo '<div class="container">';
-    echo '    <div class="row g-4 p-4">';
-        echo '    <a href="' . $banner['link'] . '" target="' . $banner['target'] . '" class="col-md-6">';
-        echo '        <div class="card border-0">';
-        echo '            <img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/banners/' . $imagem['banner_id'] . '/' . $imagem['image_name'] . '" alt="' . $banner['name'] . '" class="card-img-top shelf-banner" style="height: 245.81px; object-fit: cover;">';
-        echo '        </div>';
-        echo '    </a>';
-    echo '    </div>';
-    echo '</div>';
-    }
-?>
-
-<div class="container <?php echo ($video == "") ? "d-none" : ""; ?>">
-    <div class="row p-4">
-        <div class="col-sm-12">
-            <div id="video-display" class="d-flex justify-content-center">
-                <div class="video-wrapper d-flex justify-content-center">
-                    <?php
-                        // Função para extrair o código do vídeo do URL do YouTube
-                        function getYoutubeEmbedCode($url) {
-                            // Verifica se o URL é um link válido do YouTube
-                            if (preg_match('/youtube\.com\/watch\?v=([a-zA-Z0-9_-]+)/', $url, $matches)) {
-                                $videoCode = $matches[1];
-
-                                // Gera o código de incorporação
-                                $embedCode = '<iframe src="https://www.youtube.com/embed/' . $videoCode . '" frameborder="0" allowfullscreen></iframe>';
-
-                                return $embedCode;
-                            } else {
-                                // URL inválido do YouTube
-                                return 'URL do YouTube inválido.';
-                            }
-                        }
-
-                        // Exemplo de uso:
-                        $youtubeURL = $video;
-                        $embedCode = getYoutubeEmbedCode($youtubeURL);
-
-                        if ($embedCode !== 'URL do YouTube inválido.') {
-                            echo $embedCode;
-                        }
-                    ?>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<?php
-    // Nome da tabela para a busca
-    $tabela = 'tb_depositions';
-
-    $sql = "SELECT * FROM $tabela WHERE shop_id = :shop_id ORDER BY id ASC";
-
-    // Preparar e executar a consulta
-    $stmt = $conn_pdo->prepare($sql);
-    $stmt->bindParam(':shop_id', $shop_id);
-    $stmt->execute();
-
-    // Recuperar os resultados
-    $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    if ($resultados) {
-?>
-
-<style>
-    #testimonyCarousel.owl-carousel .owl-item img
-    {
-        height: auto;
-    }
-
-    .testimonyContainer
-    {
-        position: relative;
-    }
-    .testimonyContainer .customNavigation .btn
-    {
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        background: none;
-        color: black;
-        font-size: 4rem;
-    }
-    .testimonyContainer .customNavigation .btn.prev
-    {
-        left: 4px;
-    }
-    .testimonyContainer .customNavigation .btn.next
-    {
-        right: 4px;
-    }
-</style>
-
-<div class="testimonyContainer container">
-    <div class="justify-content-center mb-3" style="text-align: -webkit-center;">
-        <div class="d-flex justify-content-center">
-            <h4 class="mb-3 me-3"><?= __('testimonials_title') ?></h4>
-            <p class="text-black-50"><?= __('testimonials_desc') ?></p>
-        </div>
-        <div style="width: 100px; height: 5px; background: #000;"></div>
-    </div>
-
-    <div class="owl-carousel p-4" id="testimonyCarousel">
-        <?php
-            // Inicialize uma variável de controle e um contador
-            $contador = 0;
-
-            // Loop através dos resultados e exibir todas as colunas
-            foreach ($resultados as $product) {
-                echo '<div class="item">';
-                echo '<div class="card border-0">';
-                echo '<div class="card-body d-flex flex-column align-items-center text-center">';
-                echo '<img src="' . INCLUDE_PATH_DASHBOARD . 'back-end/depositions/' . $product['img'] . '" class="rounded-circle mb-2" alt="Produto 1" style="width: 150px;">';
-                echo '<p class="card-title">' . $product['name'] . '</p>';
-                echo '<p class="card-text small lh-sm text-black-50 mb-2">"' . $product['testimony'] . '"</p>';
-                echo '<div class="dep-stars text-warning" data-qualification="' . $product['qualification'] . '"></div>';
-                echo '</div>';
-                echo '</div>';
-                echo '</div>';
-            }
-        ?>
-    </div>
-</div>
-
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll('.dep-stars').forEach(function(ratingContainer) {
-        const qualification = parseInt(ratingContainer.getAttribute('data-qualification'), 10);
-        for (let i = 0; i < 5; i++) {
-            const star = document.createElement("i");
-            star.className = i < qualification ? "bx bxs-star" : "bx bx-star";
-            ratingContainer.appendChild(star);
-        }
-    });
-});
-</script>
-
-<?php
-    }
-?>
