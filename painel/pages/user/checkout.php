@@ -45,7 +45,7 @@ if ($type == "ready-site") {
     $tabelaAssociatedServices = 'tb_service_services';
 
     // Nome da pasta
-    $path = "servico/";
+    $path = "servico";
 }
 
 
@@ -68,6 +68,12 @@ $stmt->execute();
 
 // Obter o resultado como um array associativo
 $site = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if ($site) {
+    $site['cycle'] = $site['cycle'] ?? 'single';
+    $site['plan_id'] = $site['plan_id'] ?? null;
+    $site['shop_id'] = $site['shop_id'] ?? null;
+}
 
 // Verifica se o ID é válido (maior que zero)
 if ($site) {
@@ -303,7 +309,7 @@ if ($site) {
 <div class="d-flex justify-content-center">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?php echo INCLUDE_PATH_DASHBOARD . $path . $site['link']; ?>" class="title text-reset text-decoration-none">Escolher <?php echo ($type == "ready-site") ? "Site Pronto" : "Serviço"; ?></a></li>
+            <li class="breadcrumb-item"><a href="<?php echo INCLUDE_PATH_DASHBOARD . $path . "?p=" . $site['link']; ?>" class="title text-reset text-decoration-none">Escolher <?php echo ($type == "ready-site") ? "Site Pronto" : "Serviço"; ?></a></li>
             <li class="breadcrumb-item fw-semibold text-body-secondary active" aria-current="page">Informações de pagamento</li>
         </ol>
     </nav>
@@ -323,7 +329,13 @@ if ($site) {
         $description = $description_transformed;
     }
 
-    $price = (isset($_POST['ready_site_price'])) ? $_POST['ready_site_price'] : $_POST['service_price'];
+    $basePrice = $type === 'service'
+        ? (($site['discount'] !== '0.00' && (float) $site['discount'] > 0)
+            ? (float) $site['discount']
+            : (float) $site['price'])
+        : (float) ($_POST['ready_site_price'] ?? $site['price']);
+    $price = $basePrice;
+    $serviceCheckoutToken = $type === 'service' ? bin2hex(random_bytes(32)) : '';
 ?>
 
 <style>
@@ -799,9 +811,9 @@ if ($site) {
                             <label for="installment" class="form-label small">Parcelas</label>
                             <div class="input-group">
                                 <select class="form-select" name="installment" id="installment" aria-label="Default select example" required>
-                                    <option value="1|<?php echo $_POST['price']; ?>" selected>À vista</option>
+                                    <option value="1|<?php echo $basePrice; ?>" selected>À vista</option>
                                     <?php for ($i = 2; $i <= 12; $i++): ?>
-                                        <?php $installmentValue = round($_POST['price'] / $i, 2); ?>
+                                        <?php $installmentValue = round($basePrice / $i, 2); ?>
                                         <option value="<?php echo $i . '|' . $installmentValue; ?>"> <?php echo $i; ?>x de R$ <?php echo number_format($installmentValue, 2, ',', ''); ?> sem juros</option>
                                     <?php endfor; ?>
                                 </select>
@@ -809,17 +821,21 @@ if ($site) {
                         </div>
                     </div>
 
-					<input type="hidden" name="value" id="value" value="<?php echo $_POST['price']; ?>">
+					<input type="hidden" name="value" id="value" value="<?php echo $basePrice; ?>">
                     <?php if (!empty($_POST['ready_site_id'])) { ?>
                         <input type="hidden" name="ready_site_id" id="ready_site_id" value="<?php echo $site['shop_id']; ?>">
-                        <input type="hidden" name="ready_site_price" id="ready_site_price" value="<?php echo $_POST['ready_site_price']; ?>">
+                        <input type="hidden" name="ready_site_price" id="ready_site_price" value="<?php echo $basePrice; ?>">
                         <input type="hidden" name="cycle" id="cycle" value="<?php echo $site['cycle']; ?>">
                         <?php if ($site['cycle'] == "recurrent") { ?>
                             <input type="hidden" name="plan_id" id="plan_id" value="<?= $site['plan_id']; ?>">
                             <input type="hidden" name="ready_site_original_price" id="ready_site_original_price" value="<?php echo $site['price']; ?>">
                         <?php } ?>
                     <?php } ?>
-					<input type="hidden" name="selectedServices" id="selectedServices" value='<?php echo $_POST['selectedServices']; ?>'>
+					<input type="hidden" name="selectedServices" id="selectedServices" value='<?php echo htmlspecialchars($_POST['selectedServices'], ENT_QUOTES, 'UTF-8'); ?>'>
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars((string) $_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                    <?php if ($type === 'service') { ?>
+                        <input type="hidden" name="checkout_token" value="<?php echo $serviceCheckoutToken; ?>">
+                    <?php } ?>
                     <?php if (isset($plan_interval)) { ?>
                         <input type="hidden" name="plan_price" id="after_plan_price" value="<?php echo $plan_interval['price']; ?>">
                     <?php } ?>
@@ -921,7 +937,7 @@ if ($site) {
 
                     <!-- Aqui está o seu botão. Eu adicionei um ID para poder referenciá-lo no script JavaScript -->
                     <button type="submit" class="btn btn-success fw-semibold w-100 px-4 py-2 small mb-3" id="submitButton">
-                        <?php echo "Pagar R$ " . number_format($_POST['price'], 2, ",", ".");; ?>
+                        <?php echo "Pagar R$ " . number_format($basePrice, 2, ",", "."); ?>
                     </button>
 
                     <style>
@@ -993,7 +1009,7 @@ if ($site) {
             selectedServices.push({
                 type: "<?= $type; ?>",
                 id: <?= $site['id']; ?>,
-                value: <?= $_POST['ready_site_price']; ?>
+                value: <?= json_encode($basePrice); ?>
             });
 
             $('.form-check-input:checked').each(function() {
@@ -1007,7 +1023,7 @@ if ($site) {
 
         // Inicializa ou atualiza o texto do botão baseado nas seleções
         function updateButtonAndInstallments() {
-            var basePrice = parseFloat(<?= $_POST['ready_site_price']; ?>); // Preço base sem os adicionais
+            var basePrice = parseFloat(<?= json_encode($basePrice); ?>); // Preço base sem os adicionais
 
             // Soma os valores dos checkboxes selecionados ao total
             var total = basePrice;
@@ -1163,7 +1179,7 @@ if ($site) {
             selectedServices.push({
                 type: "<?= $type; ?>",
                 id: <?= $site['id']; ?>,
-                value: <?= $_POST['ready_site_price']; ?>
+                value: <?= json_encode($basePrice); ?>
             });
 
             $('.form-check-input:checked').each(function() {
@@ -1177,7 +1193,7 @@ if ($site) {
 
         // Inicializa ou atualiza o texto do botão baseado nas seleções
         function updateButtonAndInstallments() {
-            var basePrice = parseFloat(<?= $_POST['ready_site_price']; ?>); // Preço base sem os adicionais
+            var basePrice = parseFloat(<?= json_encode($basePrice); ?>); // Preço base sem os adicionais
 
             // Soma os valores dos checkboxes selecionados ao total
             var total = basePrice;
@@ -1352,20 +1368,20 @@ if ($site) {
                     $('#installmentContainer').removeClass('d-none');
                     $('#creditCartTextType').text('anual');
 
-                    $('input[name="id_plan"]').val('<?php echo $mpago_id_yearly; ?>');
+                    $('input[name="id_plan"]').val('<?php echo $mpago_id_yearly ?? ''; ?>');
 
-                    $('input[name="value"]').val('<?php echo $yearly_price; ?>');
+                    $('input[name="value"]').val('<?php echo $yearly_price ?? ''; ?>');
 
-                    $('input[name="plan_id"]').val('<?php echo $yearly_id; ?>');
+                    $('input[name="plan_id"]').val('<?php echo $yearly_id ?? ''; ?>');
                 } else if ($(this).val() === "mensal") {
                     $('#installmentContainer').addClass('d-none');
                     $('#creditCartTextType').text('mensal');
 
-                    $('input[name="id_plan"]').val('<?php echo $mpago_id_monthly; ?>');
+                    $('input[name="id_plan"]').val('<?php echo $mpago_id_monthly ?? ''; ?>');
 
-                    $('input[name="value"]').val('<?php echo $monthly_price; ?>');
+                    $('input[name="value"]').val('<?php echo $monthly_price ?? ''; ?>');
 
-                    $('input[name="plan_id"]').val('<?php echo $monthly_id; ?>');
+                    $('input[name="plan_id"]').val('<?php echo $monthly_id ?? ''; ?>');
                 }
             });
         });
@@ -1504,9 +1520,16 @@ if ($site) {
 </script>
 <!-- Criar assinatura Asaas -->
 <script>
+    var checkoutSubmitting = false;
+
     $('#myForm').submit(function (event) {
         event.preventDefault();
-        
+
+        if (checkoutSubmitting) {
+            return;
+        }
+        checkoutSubmitting = true;
+
 		//Botão carregando
 		$("#loaderButton").addClass('d-flex').removeClass('d-none');
 		$("#submitButton").addClass('d-none').removeClass('d-block');
@@ -1523,7 +1546,7 @@ if ($site) {
 
     function processForm(dataForm) {
         var typePayment = $('input[name="type"]:checked').val();
-        method = typePayment;
+        var method = typePayment;
 
         // Obter o order_id da resposta da primeira requisição
         var orderId = ''; // Defina o valor do order_id aqui
@@ -1540,6 +1563,11 @@ if ($site) {
             data: ajaxData,
             dataType: 'JSON',
             success: function (response) {
+                if (response.status !== 200 || !response.id) {
+                    checkoutSubmitting = false;
+                    showCheckoutError(response.message || 'Não foi possível criar o pedido.');
+                    return;
+                }
                 // Definir o order_id da resposta
                 orderId = response.id;
 
@@ -1551,13 +1579,22 @@ if ($site) {
                 
 
                 // alert("Pedido criado com sucesso! ID: " + response.id);
+            },
+            error: function (xhr) {
+                checkoutSubmitting = false;
+                var response = xhr.responseJSON || {};
+                showCheckoutError(response.message || 'Não foi possível criar o pedido.');
             }
         });
     }
 
+    function showCheckoutError(message) {
+        alert(message);
+        $("#loaderButton").removeClass('d-flex').addClass('d-none');
+        $("#submitButton").removeClass('d-none').addClass('d-block');
+    }
+
     function sendToPayments(ajaxData) {
-                console.log("Teste");
-                console.log(ajaxData);
         $.ajax({
             url: '<?php echo INCLUDE_PATH_DASHBOARD; ?>back-end/payments.php',
             method: 'POST',
@@ -1571,6 +1608,15 @@ if ($site) {
             if (response.status == 200) {
                 var selectedPaymentType = document.querySelector('input[name="type"]:checked').value;
                 var encodedCode = btoa(response.code);
+
+                <?php if ($type === 'service') { ?>
+                if (selectedPaymentType === 'creditCard' && response.approved === true) {
+                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>pagamento-confirmado?p=" + encodedCode;
+                } else {
+                    window.location.href = "<?php echo INCLUDE_PATH_DASHBOARD ?>pagamento?p=" + encodedCode;
+                }
+                return;
+                <?php } ?>
 
                 // Informacoes da loja e do plano
                 var planId = <?php echo $plan_id; ?>;
@@ -1641,32 +1687,25 @@ if ($site) {
                     }
                 ?>
             } else {
+                checkoutSubmitting = false;
                 // Exibir mensagem de erro ao usuário
                 if (response.errors && response.errors.length > 0) {
                     var errorMessage = response.errors[0].description;
-                    alert("Erro: " + errorMessage);
-        
-                    //Botão carregando
-                    $("#loaderButton").removeClass('d-flex').addClass('d-none');
-                    $("#submitButton").removeClass('d-none').addClass('d-block');
+                    showCheckoutError("Erro: " + errorMessage);
+                } else {
+                    showCheckoutError(response.message || 'Não foi possível processar o pagamento.');
                 }
             }
         })
         .fail(function (jqXHR) {
+            checkoutSubmitting = false;
             // Capturar e exibir o erro retornado pelo Asaas
             if (jqXHR.responseJSON && jqXHR.responseJSON.errors && jqXHR.responseJSON.errors.length > 0) {
                 var errorMessage = jqXHR.responseJSON.errors[0].description;
-                alert("Erro: " + errorMessage);
-        
-                //Botão carregando
-                $("#loaderButton").removeClass('d-flex').addClass('d-none');
-                $("#submitButton").removeClass('d-none').addClass('d-block');
+                showCheckoutError("Erro: " + errorMessage);
             } else {
-                alert("Erro desconhecido. Tente novamente mais tarde.");
-        
-                //Botão carregando
-                $("#loaderButton").removeClass('d-flex').addClass('d-none');
-                $("#submitButton").removeClass('d-none').addClass('d-block');
+                var response = jqXHR.responseJSON || {};
+                showCheckoutError(response.message || 'Erro desconhecido. Tente novamente mais tarde.');
             }
         });
     }

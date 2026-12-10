@@ -1,4 +1,71 @@
 <?php
+require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/service_checkout.php';
+
+$serviceOrderData = serviceCheckoutDecodeParams();
+
+if (serviceCheckoutIsServicePurchase($serviceOrderData)) {
+    $context = serviceCheckoutAuthenticatedContext($conn_pdo);
+    serviceCheckoutValidateCsrf($serviceOrderData);
+    $cart = serviceCheckoutBuildCart($conn_pdo, $serviceOrderData);
+    $checkoutToken = (string) ($serviceOrderData['checkout_token'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/D', $checkoutToken)) {
+        serviceCheckoutJson(422, ['status' => 422, 'message' => 'Identificador do checkout inválido.']);
+    }
+
+    $existingOrderId = (int) ($_SESSION['service_checkout_orders'][$checkoutToken]['order_id'] ?? 0);
+    if ($existingOrderId > 0) {
+        $existingStmt = $conn_pdo->prepare(
+            'SELECT id FROM tb_orders WHERE id = :id AND shop_id = :shop_id LIMIT 1'
+        );
+        $existingStmt->execute([':id' => $existingOrderId, ':shop_id' => $context['shop_id']]);
+        if ($existingStmt->fetchColumn()) {
+            serviceCheckoutJson(200, [
+                'status' => 200,
+                'id' => $existingOrderId,
+                'value' => $cart['total'],
+                'description' => 'Pedido recuperado com sucesso.'
+            ]);
+        }
+    }
+
+    try {
+        $conn_pdo->beginTransaction();
+        $orderStmt = $conn_pdo->prepare(
+            'INSERT INTO tb_orders (shop_id, status) VALUES (:shop_id, 0)'
+        );
+        $orderStmt->execute([':shop_id' => $context['shop_id']]);
+        $orderId = (int) $conn_pdo->lastInsertId();
+
+        $itemStmt = $conn_pdo->prepare(
+            'INSERT INTO tb_order_requests (order_id, request_id, amount) VALUES (:order_id, :request_id, 1)'
+        );
+        foreach ($cart['items'] as $item) {
+            $itemStmt->execute([':order_id' => $orderId, ':request_id' => (int) $item['id']]);
+        }
+        $conn_pdo->commit();
+
+        $_SESSION['service_checkout_orders'][$checkoutToken] = [
+            'order_id' => $orderId,
+            'shop_id' => $context['shop_id'],
+            'primary_id' => $cart['primary_id']
+        ];
+
+        serviceCheckoutJson(200, [
+            'status' => 200,
+            'id' => $orderId,
+            'value' => $cart['total'],
+            'description' => 'Pedido criado com sucesso.'
+        ]);
+    } catch (Throwable $exception) {
+        if ($conn_pdo->inTransaction()) {
+            $conn_pdo->rollBack();
+        }
+        error_log('[SERVICE_CHECKOUT] Falha ao criar pedido.');
+        serviceCheckoutJson(500, ['status' => 500, 'message' => 'Não foi possível criar o pedido.']);
+    }
+}
+
 function copyReadySiteToShop($dataForm) {
     include('./asaas/config.php');
 

@@ -1,17 +1,9 @@
 <?php
-// Obtém a URL atual
-$urlPath = $_GET['url'];
-
-// Remove qualquer string de consulta, se houver
-$urlPath = parse_url($urlPath, PHP_URL_PATH);
-
-// Divide a URL em partes
-$urlParts = explode('/', trim($urlPath, '/'));
+// Obtém o link atual
+$link = $_GET['p'];
 
 // Verifica se há partes suficientes na URL
-if (count($urlParts) >= 2) {
-    $link = $urlParts[1]; // O nome do arquivo é a segunda parte
-} else {
+if (!isset($link) && empty($link)) {
     $_SESSION['msg'] = "<p class='red'>Nenhum Serviço encontrado!</p>";
     header('Location: ' . INCLUDE_PATH_DASHBOARD . 'servicos');
     exit();

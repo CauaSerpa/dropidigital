@@ -136,6 +136,57 @@
         exit;
     }
 
+    if (!isset($_GET['s']) && ($sub['cycle'] ?? '') === 'SERVICE') {
+        if (!in_array((string) $sub['status'], ['CONFIRMED', 'RECEIVED'], true)) {
+            header('Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento?p=' . rawurlencode($_GET['p']));
+            return;
+        }
+
+        $itemsStmt = $conn_pdo->prepare(
+            'SELECT service.name
+             FROM tb_order_requests request
+             INNER JOIN tb_services service ON service.id = request.request_id
+             WHERE request.order_id = :order_id
+             ORDER BY request.id'
+        );
+        $itemsStmt->execute([':order_id' => (int) $sub['order_id']]);
+        $serviceNames = $itemsStmt->fetchAll(PDO::FETCH_COLUMN);
+        $paymentMethod = $sub['billing_type'] === 'CREDIT_CARD' ? 'Cartão de crédito' : 'PIX';
+        ?>
+        <div class="container py-4">
+            <div class="card mx-auto" style="max-width: 760px;">
+                <div class="card-body p-4 p-md-5 text-center">
+                    <div class="text-success mb-3" aria-hidden="true">
+                        <i class="bx bx-check-circle" style="font-size: 4rem;"></i>
+                    </div>
+                    <h1 class="h3">Pagamento confirmado!</h1>
+                    <p class="mb-4">Seu pedido de serviços foi pago com sucesso.</p>
+                    <div class="border rounded p-3 text-start">
+                        <div class="d-flex justify-content-between gap-3">
+                            <span>Pedido</span>
+                            <strong>#<?php echo (int) $sub['order_id']; ?></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 mt-2">
+                            <span>Serviços</span>
+                            <strong class="text-end"><?php echo htmlspecialchars(implode(', ', $serviceNames), ENT_QUOTES, 'UTF-8'); ?></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 mt-2">
+                            <span>Valor</span>
+                            <strong>R$ <?php echo number_format((float) $sub['value'], 2, ',', '.'); ?></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 mt-2">
+                            <span>Forma de pagamento</span>
+                            <strong><?php echo $paymentMethod; ?></strong>
+                        </div>
+                    </div>
+                    <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>" class="btn btn-success mt-4">Ir ao painel</a>
+                </div>
+            </div>
+        </div>
+        <?php
+        return;
+    }
+
     if (
         $onboarding_status !== 'complete'
         && ($onboarding_status !== 'active' || $sub['status'] !== 'RECEIVED')

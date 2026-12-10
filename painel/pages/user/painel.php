@@ -1974,7 +1974,7 @@
         $installmentValue = "R$ " . number_format($installment, 2, ",", ".");
 
         // Link
-        $link = INCLUDE_PATH_DASHBOARD . "servico/" . $service['link'];
+        $link = INCLUDE_PATH_DASHBOARD . "servico?p=" . $service['link'];
 ?>
     <div class="item">
         <div class="card p-0">

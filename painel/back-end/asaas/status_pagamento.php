@@ -2,6 +2,8 @@
 session_start();
 include_once('../../../config.php');
 require_once __DIR__ . '/subscription_onboarding.php';
+require_once __DIR__ . '/../service_checkout.php';
+require_once __DIR__ . '/api_client.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -121,7 +123,7 @@ if ($isSubscription) {
     );
 } else {
     $ownershipStmt = $conn_pdo->prepare(
-        'SELECT payment.id
+        'SELECT payment.id, payment.order_id, payment.status, payment.cycle
          FROM tb_payments payment
          INNER JOIN tb_shop_users su ON su.shop_id = payment.shop_id
          WHERE payment.payment_id = :asaas_id
@@ -156,6 +158,66 @@ if ($isSubscription) {
     ]);
     if ($onboardingAttemptStmt->fetchColumn()) {
         respondPaymentStatus(409, 'onboarding_attempt_status_required');
+    }
+}
+
+if (!$isSubscription) {
+    try {
+        $gatewayResponse = asaas_api_request(
+            'GET',
+            'payments/' . rawurlencode($asaasId),
+            ['asaas_api_url' => $asaas_url, 'asaas_api_key' => $asaas_key]
+        );
+        $gatewayPayment = $gatewayResponse['body'];
+        if (($gatewayPayment['object'] ?? '') !== 'payment' || ($gatewayPayment['id'] ?? '') !== $asaasId) {
+            respondPaymentStatus(502, 'invalid_gateway_response');
+        }
+
+        $gatewayStatus = strtoupper((string) ($gatewayPayment['status'] ?? ''));
+        if ($gatewayStatus === '') {
+            respondPaymentStatus(502, 'invalid_gateway_response');
+        }
+
+        $conn_pdo->beginTransaction();
+        $updateStmt = $conn_pdo->prepare(
+            'UPDATE tb_payments SET status = :status WHERE id = :id AND shop_id = :shop_id'
+        );
+        $updateStmt->execute([
+            ':status' => $gatewayStatus,
+            ':id' => (int) $localPayment['id'],
+            ':shop_id' => $shopId
+        ]);
+
+        if ($localPayment['cycle'] === 'SERVICE') {
+            serviceCheckoutUpdateOrderStatus($conn_pdo, (int) $localPayment['order_id'], $gatewayStatus);
+        }
+        $conn_pdo->commit();
+
+        if (
+            $localPayment['cycle'] === 'SERVICE'
+            && !serviceCheckoutApprovedStatus((string) $localPayment['status'])
+            && serviceCheckoutApprovedStatus($gatewayStatus)
+        ) {
+            try {
+                include_once __DIR__ . '/efetuou_compra.php';
+                efetuouCompra($userId);
+            } catch (Throwable $exception) {
+                error_log('[SERVICE_CHECKOUT] Falha ao processar recompensa após confirmação.');
+            }
+        }
+
+        if (serviceCheckoutApprovedStatus($gatewayStatus)) {
+            echo json_encode(['status' => 'pago', 'payment_status' => $gatewayStatus]);
+        } else {
+            echo json_encode(['status' => 'pendente', 'payment_status' => $gatewayStatus]);
+        }
+        exit;
+    } catch (Throwable $exception) {
+        if ($conn_pdo->inTransaction()) {
+            $conn_pdo->rollBack();
+        }
+        error_log('[SERVICE_CHECKOUT] Falha ao consultar status da cobrança.');
+        respondPaymentStatus(502, 'verification_unavailable');
     }
 }
 

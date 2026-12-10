@@ -263,6 +263,14 @@ if (isset($_GET['attempt'])) {
 
     $isCreditCard = isset($result['billing_type']) && $result['billing_type'] === 'CREDIT_CARD';
 
+    if (
+        ($result['cycle'] ?? '') === 'SERVICE'
+        && in_array((string) $status, ['CONFIRMED', 'RECEIVED'], true)
+    ) {
+        header('Location: ' . INCLUDE_PATH_DASHBOARD . 'pagamento-confirmado?p=' . rawurlencode($payment_id));
+        return;
+    }
+
     if ($status == "RECEIVED" || $status == "OVERDUE" || $status == "INACTIVE")
     {
         $_SESSION['msgcad'] = "<p class='red'>A cobrança já foi fechada!</p>";
@@ -479,7 +487,7 @@ if (isset($_GET['attempt'])) {
                     var redirect = <?= (isset($_GET['r']) == 1) ? 1 : 0; ?>;
 
                     <?php
-                        if (!isset($_GET['s'])) {
+                        if (!isset($_GET['s']) && !empty($_GET['site'])) {
                     ?>
 
 
