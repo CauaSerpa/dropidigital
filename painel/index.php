@@ -38,6 +38,7 @@
     session_start();
     ob_start();
     include('../config.php');
+    require_once __DIR__ . '/back-end/tutorials.php';
     restoreRememberedLogin($conn_pdo);
     if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -913,6 +914,17 @@
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>relatorio-servicos" class="<?php activeSidebarLink('relatorio-servicos'); ?>">Relatórios</a></li>
                 </ul>
             </li>
+            <li class="<?php activeSidebarLink('tutoriais'); ?>">
+                <div class="iocn-link">
+                    <p>
+                        <a href="<?= INCLUDE_PATH_DASHBOARD ?>tutoriais" aria-label="Tutoriais"><i class="bx bx-play-circle" aria-hidden="true"></i></a>
+                        <span class="link_name">Tutoriais</span>
+                    </p>
+                </div>
+                <ul class="sub-menu blank">
+                    <li><a class="link_name" href="<?= INCLUDE_PATH_DASHBOARD ?>tutoriais">Tutoriais</a></li>
+                </ul>
+            </li>
             <li class="<?php activeSidebarLink('gerenciar-planos'); ?>">
                 <div class="iocn-link">
                     <p>
@@ -1033,7 +1045,7 @@
                         </button>
                     </div>
                 </form>
-                <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+                <?php if ($url !== 'tutoriais' && isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
                 <button type="button" class="border-0 bg-transparent ms-3 <?php echo ($route['video_location'] == 1) ? "d-none" : ""; ?>" data-bs-toggle="modal" data-bs-target="#tutorialVideoModal">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill: rgba(0, 0, 0, 1);transform: ;msFilter:;"><path d="M21.593 7.203a2.506 2.506 0 0 0-1.762-1.766C18.265 5.007 12 5 12 5s-6.264-.007-7.831.404a2.56 2.56 0 0 0-1.766 1.778c-.413 1.566-.417 4.814-.417 4.814s-.004 3.264.406 4.814c.23.857.905 1.534 1.763 1.765 1.582.43 7.83.437 7.83.437s6.265.007 7.831-.403a2.515 2.515 0 0 0 1.767-1.763c.414-1.565.417-4.812.417-4.812s.02-3.265-.407-4.831zM9.996 15.005l.005-6 5.207 3.005-5.212 2.995z"></path></svg>
                 </button>
@@ -1566,6 +1578,17 @@
                 </div>
                 <ul class="sub-menu blank">
                     <li><a class="link_name" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>influenciadores">Influenciadores</a></li>
+                </ul>
+            </li>
+            <li class="<?php activeSidebarLink('tutoriais'); ?>">
+                <div class="iocn-link">
+                    <p>
+                        <a href="<?= INCLUDE_PATH_DASHBOARD ?>tutoriais" aria-label="Tutoriais"><i class="bx bx-play-circle" aria-hidden="true"></i></a>
+                        <span class="link_name">Tutoriais</span>
+                    </p>
+                </div>
+                <ul class="sub-menu blank">
+                    <li><a class="link_name" href="<?= INCLUDE_PATH_DASHBOARD ?>tutoriais">Tutoriais</a></li>
                 </ul>
             </li>
             <div class="sidebar_bottom">
@@ -2881,20 +2904,7 @@
                     return '';
                 }
 
-                $videoCode = '';
-
-                // youtube.com/watch?v=VIDEO_ID
-                if (preg_match('/youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]+)/', $url, $matches)) {
-                    $videoCode = $matches[1];
-
-                // youtube.com/shorts/VIDEO_ID
-                } elseif (preg_match('/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
-                    $videoCode = $matches[1];
-
-                // youtu.be/VIDEO_ID
-                } elseif (preg_match('/youtu\.be\/([a-zA-Z0-9_-]+)/', $url, $matches)) {
-                    $videoCode = $matches[1];
-                }
+                $videoCode = tutorialYouTubeId($url, true);
 
                 if (empty($videoCode)) {
                     return 'URL do YouTube inválido.';
@@ -2911,7 +2921,7 @@
             }
         ?>
 
-        <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+        <?php if ($url !== 'tutoriais' && isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
         <div class="container <?php echo ($route['video_location'] == 0) ? "d-none" : ""; ?>">
             <div class="row p-4">
                 <div class="col-sm-12">
@@ -2936,7 +2946,7 @@
         </div>
     </main>
 
-    <?php if (isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
+    <?php if ($url !== 'tutoriais' && isset($route) && $route['url'] == $url && !empty($route['tutorial_video'])) { ?>
         <?php if ($route['video_location'] == 0) { ?>
             <!-- Modal Video Tutorial -->
             <div class="modal fade" id="tutorialVideoModal" tabindex="-1" aria-labelledby="tutorialVideoModalLabel" aria-hidden="true">

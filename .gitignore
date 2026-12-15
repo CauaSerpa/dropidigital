@@ -81,6 +81,7 @@ Desktop.ini
 !painel/migrations/2026_12_05_create_asaas_onboarding_tables.sql
 !painel/migrations/2026_12_10_expand_plan_interval_price_precision.sql
 !painel/migrations/2026_12_11_add_plan_status.sql
+!painel/migrations/2026_12_15_create_tutorials.sql
 
 # ==========================================
 # Arquivos temporários
