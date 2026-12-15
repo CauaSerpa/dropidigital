@@ -67,6 +67,17 @@
         '404'
     ];
 
+    // Rotas privadas necessárias para concluir ou abandonar o onboarding.
+    $onboardingRoutes = [
+        'planos',
+        'assinar-plano-asaas',
+        'pagamento',
+        'pagamento-confirmado',
+        'dados-para-pagamento'
+    ];
+    $onboardingAllowedRoutes = array_merge($onboardingRoutes, ['sair']);
+    $onboardingLayoutRoutes = ['planos', 'assinar-plano-asaas', 'pagamento'];
+
     // Verifica se a rota atual é pública
     $isPublicRoute = in_array($url, $publicRoutes, true);
 
@@ -183,7 +194,7 @@
         $phone = $resultado['phone'];
         $whatsapp = $resultado['whatsapp'];
         $detailed_segment = $resultado['detailed_segment'];
-    } elseif ($permissions == 0 && !$isPublicRoute) {
+    } elseif ($permissions == 0 && !$isPublicRoute && $url !== 'sair') {
         $_SESSION['user_id_for_create_shop'] = $user_id;
         $_SESSION['email'] = $email;
         header('Location: ' . INCLUDE_PATH_DASHBOARD . 'criar-loja');
@@ -194,19 +205,12 @@
         $permissions == 0
         && !$isPublicRoute
         && !in_array($onboarding_status, ['complete', 'active'], true)
-        && !in_array($url, [
-            'planos',
-            'assinar-plano-asaas',
-            'pagamento',
-            'pagamento-confirmado',
-            'dados-para-pagamento'
-        ], true)
+        && !in_array($url, $onboardingAllowedRoutes, true)
     ) {
         header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
         exit();
     }
 
-    $onboardingRoutes = ['planos', 'assinar-plano-asaas', 'pagamento'];
     $isOnboardingConfirmation = false;
 
     if (
@@ -278,7 +282,7 @@
 
     $usesOnboardingLayout = $permissions == 0 && (
         (
-            in_array($url, $onboardingRoutes, true)
+            in_array($url, $onboardingLayoutRoutes, true)
             && in_array($onboarding_status, ['plan_required', 'plan_selected', 'payment_pending'], true)
         )
         || $isOnboardingConfirmation
@@ -393,7 +397,9 @@
 
         .onboarding-header__top {
             display: flex;
-            justify-content: center;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
             padding-bottom: 1.25rem;
         }
 
@@ -401,6 +407,24 @@
             display: block;
             width: min(190px, 52vw);
             height: auto;
+        }
+
+        .onboarding-header__session {
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+        }
+
+        .onboarding-header__session-copy {
+            margin: 0;
+            color: var(--text-color-light);
+            font-size: .875rem;
+        }
+
+        .onboarding-header__session .btn {
+            display: inline-flex;
+            align-items: center;
+            white-space: nowrap;
         }
 
         .onboarding-progress {
@@ -507,6 +531,10 @@
                 padding-bottom: 1rem;
             }
 
+            .onboarding-header__session-copy {
+                display: none;
+            }
+
             .onboarding-progress {
                 padding-bottom: 1rem;
             }
@@ -595,9 +623,19 @@
     ?>
     <header class="l-header login">
         <nav class="nav bd-grid">
-            <a href="<?php echo INCLUDE_PATH; ?>" class="nav__logo center ms-3">
-                <img src="<?php echo INCLUDE_PATH; ?>assets/images/logos/logo-one.png" alt="Logo">
-            </a>
+            <div class="left">
+                <a href="<?php echo INCLUDE_PATH; ?>" class="nav__logo center ms-3">
+                    <img src="<?php echo INCLUDE_PATH; ?>assets/images/logos/logo-one.png" alt="Logo">
+                </a>
+            </div>
+            <div class="right">
+                <p class="onboarding-header__session-copy me-2">Já possui outra conta?</p>
+                <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>sair" class="btn btn-outline-secondary btn-sm">
+                    <i class="bx bx-log-out me-1" aria-hidden="true"></i>
+                    <span class="d-none d-sm-inline">Sair e entrar com outra conta</span>
+                    <span class="d-sm-none">Voltar ao login</span>
+                </a>
+            </div>
         </nav>
     </header>
     <?php
@@ -873,6 +911,17 @@
                     <li><a class="link_name" href="<?php echo INCLUDE_PATH_DASHBOARD; ?>servicos">Serviços</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>servicos" class="<?php activeSidebarLink('servicos'); ?> <?php activeSidebarLink('criar-servico'); ?> <?php activeSidebarLink('editar-servico'); ?>">Serviços</a></li>
                     <li><a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>relatorio-servicos" class="<?php activeSidebarLink('relatorio-servicos'); ?>">Relatórios</a></li>
+                </ul>
+            </li>
+            <li class="<?php activeSidebarLink('gerenciar-planos'); ?>">
+                <div class="iocn-link">
+                    <p>
+                        <a href="<?= INCLUDE_PATH_DASHBOARD ?>gerenciar-planos" aria-label="Planos"><i class="bx bx-credit-card" aria-hidden="true"></i></a>
+                        <span class="link_name">Planos</span>
+                    </p>
+                </div>
+                <ul class="sub-menu blank">
+                    <li><a class="link_name" href="<?= INCLUDE_PATH_DASHBOARD ?>gerenciar-planos">Planos</a></li>
                 </ul>
             </li>
             <li class="<?php activeSidebarLink('artigos'); ?> <?php activeSidebarLink('criar-artigo'); ?> <?php activeSidebarLink('editar-artigo'); ?> <?php showSidebarLinks('artigos'); ?> <?php showSidebarLinks('criar-artigo'); ?> <?php showSidebarLinks('editar-artigo'); ?>">

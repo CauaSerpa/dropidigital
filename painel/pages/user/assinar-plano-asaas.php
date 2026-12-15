@@ -28,6 +28,16 @@ if (
     exit;
 }
 
+$activePlan = $conn_pdo->prepare(
+    "SELECT 1 FROM tb_plans_interval i JOIN tb_plans p ON p.id = i.plan_id
+     WHERE i.id = ? AND p.status = 1 AND i.price > 0 AND i.billing_interval IN ('monthly', 'yearly')"
+);
+$activePlan->execute([$requestedPlanIntervalId]);
+if (!$activePlan->fetchColumn()) {
+    header('Location: ' . INCLUDE_PATH_DASHBOARD . 'planos');
+    exit;
+}
+
 if ($redirect == 1) {
 ?>
     <style>
@@ -88,13 +98,13 @@ if ($id > 0) {
     $tabela = "tb_plans_interval";
 
     // Sua consulta SQL com a cláusula WHERE para filtrar pelo ID
-    $sql = "SELECT id, plan_id, billing_interval FROM $tabela WHERE id = :id";
+    $sql = "SELECT id, plan_id, billing_interval FROM $tabela WHERE id = :id AND price > 0";
 
     // Prepara a consulta
     $stmt = $conn_pdo->prepare($sql);
 
     // Binde o parâmetro
-    $stmt->bindParam(':id', $plan_id, PDO::PARAM_INT);
+    $stmt->bindValue(':id', $requestedPlanIntervalId, PDO::PARAM_INT);
 
     // Executa a consulta
     $stmt->execute();
@@ -103,10 +113,14 @@ if ($id > 0) {
     $plan = $stmt->fetch(PDO::FETCH_ASSOC);
 
     // Verificar se o resultado foi encontrado
-    if ($plan) {
-        $id = $plan['plan_id'];
-        $billing_interval = $plan['billing_interval'];
+    if (!$plan) {
+        http_response_code(404);
+        exit('Intervalo do plano indisponível.');
     }
+    $id = $plan['plan_id'];
+    $billing_interval = $plan['billing_interval'];
+    $monthly_id = $yearly_id = null;
+    $original_monthly_price = $original_yearly_price = $monthly_price = $yearly_price = 0;
 
     // Tabela que sera feita a consulta
     $tabela = "tb_plans";
@@ -308,19 +322,16 @@ if ($id > 0) {
     <div class="row">
         <div class="col-md-6">
             <div class="card mb-4 p-0">
-                <div class="card-header fw-semibold px-4 py-3 bg-transparent">Escolha o período da sua assinatura <?php echo htmlspecialchars($plan_name, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="card-header fw-semibold px-4 py-3 bg-transparent">Escolha o período da sua assinatura <?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?></div>
                 <div class="card-body px-4 py-3">
                     <input type="radio" name="period" id="1" value="anual" class="d-none" <?php echo ($billing_interval == 'yearly') ? "checked" : ""; ?>>
                     <input type="radio" name="period" id="2" value="mensal" class="d-none" <?php echo ($billing_interval == 'monthly') ? "checked" : ""; ?>>
-                    <label id="labelYearly" class="card frequency mb-3 <?php echo ($billing_interval == 'yearly') ? "active" : ""; ?>" for="1">
-                        <div class="row">
-
                             <?php
                                 // Tabela que sera feita a consulta
                                 $tabela = "tb_plans_interval";
 
                                 // Consulta SQL
-                                $sql = "SELECT id, price FROM $tabela WHERE plan_id = :id AND billing_interval = :billing_interval";
+                                $sql = "SELECT id, price FROM $tabela WHERE plan_id = :id AND billing_interval = :billing_interval AND price > 0 ORDER BY id LIMIT 1";
 
                                 // Preparar a consulta
                                 $stmt = $conn_pdo->prepare($sql);
@@ -348,27 +359,23 @@ if ($id > 0) {
                                     $yearly_price = max($finalYearlyPrice, 0);
                             ?>
 
+                    <label id="labelYearly" class="card frequency mb-3 <?php echo ($billing_interval == 'yearly') ? "active" : ""; ?>" for="1">
+                        <div class="row">
                             <p class="d-flex align-items-center col-md-4">Assinatura anual</p>
                             <div class="pricing col-md-8">
                                 <h5 class="lh-1">R$ <?php echo number_format($original_yearly_price, 2, ',', ''); ?> à vista</h5>
                                 <p>ou em até 6x sem juros no cartão</p>
                             </div>
 
-                            <?php
-                                }
-                            ?>
-
                         </div>
                     </label>
-                    <label id="labelMonthly" class="card frequency <?php echo ($billing_interval == 'monthly') ? "active" : ""; ?>" for="2">
-                        <div class="row" style="height: 52px;">
-
+                    <?php } ?>
                             <?php
                                 // Tabela que sera feita a consulta
                                 $tabela = "tb_plans_interval";
 
                                 // Consulta SQL
-                                $sql = "SELECT id, price FROM $tabela WHERE plan_id = :id AND billing_interval = :billing_interval";
+                                $sql = "SELECT id, price FROM $tabela WHERE plan_id = :id AND billing_interval = :billing_interval AND price > 0 ORDER BY id LIMIT 1";
 
                                 // Preparar a consulta
                                 $stmt = $conn_pdo->prepare($sql);
@@ -396,17 +403,16 @@ if ($id > 0) {
                                     $monthly_price = max($finalMonthlyPrice, 0);
                             ?>
 
+                    <label id="labelMonthly" class="card frequency <?php echo ($billing_interval == 'monthly') ? "active" : ""; ?>" for="2">
+                        <div class="row" style="height: 52px;">
                             <p class="d-flex align-items-center col-md-4">Assinatura mensal</p>
                             <div class="pricing d-flex align-items-center col-md-8">
                                 <h5 class="lh-1 mb-0">R$ <?php echo number_format($original_monthly_price, 2, ',', ''); ?> por mês</h5>
                             </div>
 
-                            <?php
-                                }
-                            ?>
-
                         </div>
                     </label>
+                    <?php } ?>
                 </div>
             </div>
             <div class="card mb-4 p-0">
@@ -551,7 +557,7 @@ if ($id > 0) {
                     <hr class="my-2">
                     <div class="d-flex align-items-end justify-content-between mb-3">
                         <p class="fw-semibold">Total:</p>
-                        <p class="fw-semibold" id="total"><?= $finalPrice; ?><small>/mês</small></p>
+                        <p class="fw-semibold" id="total"><?= $finalPrice; ?><small><?= $billing_interval === 'yearly' ? '/ano' : '/mês' ?></small></p>
                     </div>
 
 					<input type="hidden" name="value" id="value" value="<?php echo ($billing_interval == 'monthly') ? $monthly_price : $yearly_price; ?>">
@@ -577,7 +583,7 @@ if ($id > 0) {
 
                     <!-- Aqui está o seu botão. Eu adicionei um ID para poder referenciá-lo no script JavaScript -->
                     <button type="submit" class="btn btn-success fw-semibold w-100 px-4 py-2 small mb-3" id="submitButton">
-                        <?php echo "Pagar 1x de R$ " . number_format($yearly_price, 2, ',', ''); ?>
+                        <?php echo "Pagar 1x de R$ " . number_format($billing_interval === 'monthly' ? $monthly_price : $yearly_price, 2, ',', ''); ?>
                     </button>
 
                     <style>
@@ -662,10 +668,10 @@ if ($id > 0) {
                 } else if (selectedPaymentType === "pix") {
                     document.getElementById('submitButton').innerText = 'Pagar de ' + formattedYearlyPrice;
                 }
-                updateResumoCompra(originalYearlyPrice);
+                updateResumoCompra(originalYearlyPrice, '/ano');
             } else if (selectedOption === "mensal") {
                 document.getElementById('submitButton').innerText = 'Pagar ' + formattedMonthlyPrice;
-                updateResumoCompra(originalMonthlyPrice);
+                updateResumoCompra(originalMonthlyPrice, '/mês');
             }
         }
 
@@ -679,12 +685,12 @@ if ($id > 0) {
         }
 
         // Função para atualizar o texto do resumo da compra
-        function updateResumoCompra(price) {
+        function updateResumoCompra(price, periodLabel) {
             var discountAmount = (<?php echo $total_discount; ?> / 100) * price;
             var finalPrice = price - discountAmount;
             document.getElementById('valor').innerText = price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             document.getElementById('desconto').innerText = '- ' + discountAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            document.getElementById('total').innerText = finalPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '/mês';
+            document.getElementById('total').innerText = finalPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + periodLabel;
         }
 
         document.querySelectorAll('input[name="period"]').forEach(function(input) {

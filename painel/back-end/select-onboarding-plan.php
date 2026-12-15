@@ -54,6 +54,7 @@ $planStmt = $conn_pdo->prepare(
      FROM tb_plans_interval i
      INNER JOIN tb_plans p ON p.id = i.plan_id
      WHERE i.id = :plan_interval_id
+       AND p.status = 1
        AND i.price > 0
        AND i.billing_interval IN ('monthly', 'yearly')
      LIMIT 1"

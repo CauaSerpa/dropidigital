@@ -137,10 +137,20 @@ function serviceCheckoutApprovedStatus(string $status): bool
     return in_array(strtoupper($status), ['CONFIRMED', 'RECEIVED'], true);
 }
 
-function serviceCheckoutUpdateOrderStatus(PDO $conn, int $orderId, string $paymentStatus): void
+function serviceCheckoutUpdateOrderStatus(PDO $conn, int $orderId, string $paymentStatus): bool
 {
     $orderStatus = serviceCheckoutApprovedStatus($paymentStatus) ? 1 : 0;
-    $stmt = $conn->prepare('UPDATE tb_orders SET status = :status WHERE id = :id');
-    $stmt->execute([':status' => $orderStatus, ':id' => $orderId]);
+    $stmt = $conn->prepare(
+        'UPDATE tb_orders
+         SET status = :new_status
+         WHERE id = :id AND status <> :current_status'
+    );
+    $stmt->execute([
+        ':new_status' => $orderStatus,
+        ':id' => $orderId,
+        ':current_status' => $orderStatus
+    ]);
+
+    return $orderStatus === 1 && $stmt->rowCount() === 1;
 }
 

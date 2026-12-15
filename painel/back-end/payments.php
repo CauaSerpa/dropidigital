@@ -1,6 +1,7 @@
 <?php
 include_once('../../config.php');
 require_once __DIR__ . '/service_checkout.php';
+require_once __DIR__ . '/sales_notification.php';
 require_once __DIR__ . '/asaas/criar_cliente.php';
 
 // Acessa as variáveis de ambiente
@@ -336,7 +337,11 @@ if (serviceCheckoutIsServicePurchase($dataForm)) {
             ':credit_card_flag' => $gatewayPayment['creditCard']['creditCardBrand'] ?? null
         ]);
 
-        serviceCheckoutUpdateOrderStatus($conn_pdo, (int) $orderId, $paymentStatus);
+        $serviceConfirmedTransition = serviceCheckoutUpdateOrderStatus(
+            $conn_pdo,
+            (int) $orderId,
+            $paymentStatus
+        );
         if (serviceCheckoutApprovedStatus($paymentStatus)) {
             try {
                 include_once __DIR__ . '/asaas/efetuou_compra.php';
@@ -344,6 +349,9 @@ if (serviceCheckoutIsServicePurchase($dataForm)) {
             } catch (Throwable $exception) {
                 error_log('[SERVICE_CHECKOUT] Falha ao processar recompensa após pagamento aprovado.');
             }
+        }
+        if ($serviceConfirmedTransition) {
+            salesNotificationSendService($conn_pdo, (int) $orderId, (int) $context['user_id']);
         }
 
         serviceCheckoutJson(200, [

@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../sales_notification.php';
+
 function asaas_onboarding_open_attempt_statuses(): array
 {
     return [
@@ -106,6 +108,13 @@ function asaas_onboarding_reserve_attempt(
 
         if ($shop['onboarding_status'] !== 'plan_selected') {
             throw new RuntimeException('This shop is not ready to start a subscription.');
+        }
+
+        // Keep the catalog row locked until the new reservation is committed.
+        $planStmt = $pdo->prepare('SELECT status FROM tb_plans WHERE id = ? FOR UPDATE');
+        $planStmt->execute([$planId]);
+        if ((int) $planStmt->fetchColumn() !== 1) {
+            throw new DomainException('O plano selecionado não está mais disponível. Escolha outro plano.');
         }
 
         $resumeToken = bin2hex(random_bytes(32));
@@ -405,6 +414,9 @@ function asaas_onboarding_save_provider_result(PDO $pdo, int $attemptId, string 
         }
 
         $pdo->commit();
+        if ($activatedUserId !== null) {
+            salesNotificationSendSubscription($pdo, $localSubscriptionId, $activatedUserId);
+        }
         return $activatedUserId;
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -1094,6 +1106,17 @@ function asaas_onboarding_handle_webhook(PDO $pdo, string $eventId, string $even
         $activatedUserId = asaas_onboarding_process_event_row($pdo, $eventRowId);
         $pdo->commit();
 
+        if ($activatedUserId !== null) {
+            $activatedAttempt = asaas_onboarding_find_attempt_for_event($pdo, $event);
+            if ($activatedAttempt) {
+                salesNotificationSendSubscription(
+                    $pdo,
+                    (int) $activatedAttempt['local_subscription_id'],
+                    $activatedUserId
+                );
+            }
+        }
+
         return $activatedUserId;
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -1107,7 +1130,7 @@ function asaas_onboarding_handle_webhook(PDO $pdo, string $eventId, string $even
 function asaas_onboarding_process_pending_events(PDO $pdo, int $attemptId): ?int
 {
     $attemptStmt = $pdo->prepare(
-        'SELECT asaas_subscription_id, asaas_authorization_id, external_reference
+        'SELECT local_subscription_id, asaas_subscription_id, asaas_authorization_id, external_reference
          FROM tb_subscription_attempts
          WHERE id = :id
          LIMIT 1'
@@ -1148,6 +1171,11 @@ function asaas_onboarding_process_pending_events(PDO $pdo, int $attemptId): ?int
             $eventUserId = asaas_onboarding_process_event_row($pdo, (int) $eventId);
             $pdo->commit();
             if ($eventUserId !== null) {
+                salesNotificationSendSubscription(
+                    $pdo,
+                    (int) $attempt['local_subscription_id'],
+                    $eventUserId
+                );
                 $activatedUserId = $eventUserId;
             }
         } catch (Throwable $exception) {

@@ -93,6 +93,36 @@
             'httponly' => true,
             'samesite' => 'Lax'
         ]);
+
+        unset($_COOKIE[REMEMBER_LOGIN_COOKIE]);
+    }
+
+    function logoutUserSession(PDO $conn_pdo): void {
+        clearRememberLoginCookie($conn_pdo);
+        $_SESSION = [];
+
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        if (ini_get('session.use_cookies')) {
+            $cookieParams = session_get_cookie_params();
+            $cookieOptions = [
+                'expires' => time() - 42000,
+                'path' => $cookieParams['path'] ?: '/',
+                'domain' => $cookieParams['domain'] ?? '',
+                'secure' => (bool) ($cookieParams['secure'] ?? false),
+                'httponly' => (bool) ($cookieParams['httponly'] ?? true)
+            ];
+
+            if (!empty($cookieParams['samesite'])) {
+                $cookieOptions['samesite'] = $cookieParams['samesite'];
+            }
+
+            setcookie(session_name(), '', $cookieOptions);
+        }
+
+        session_destroy();
     }
 
     function restoreRememberedLogin(PDO $conn_pdo): void {

@@ -697,6 +697,8 @@ try {
         $cycle
     );
 
+} catch (DomainException $exception) {
+    respondWithError($exception->getMessage(), 409, $correlationId);
 } catch (Throwable $exception) {
 
     logAsaasOnboarding(

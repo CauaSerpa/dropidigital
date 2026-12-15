@@ -112,7 +112,7 @@ if ($asaasId === '') {
 
 if ($isSubscription) {
     $ownershipStmt = $conn_pdo->prepare(
-        'SELECT sub.id, sub.plan_id, shop.onboarding_status, shop.onboarding_plan_interval_id
+        'SELECT sub.id, sub.plan_id, sub.status, shop.onboarding_status, shop.onboarding_plan_interval_id
          FROM tb_subscriptions sub
          INNER JOIN tb_shop_users su ON su.shop_id = sub.shop_id
          INNER JOIN tb_shop shop ON shop.id = sub.shop_id
@@ -179,6 +179,7 @@ if (!$isSubscription) {
         }
 
         $conn_pdo->beginTransaction();
+        $serviceConfirmedTransition = false;
         $updateStmt = $conn_pdo->prepare(
             'UPDATE tb_payments SET status = :status WHERE id = :id AND shop_id = :shop_id'
         );
@@ -189,9 +190,21 @@ if (!$isSubscription) {
         ]);
 
         if ($localPayment['cycle'] === 'SERVICE') {
-            serviceCheckoutUpdateOrderStatus($conn_pdo, (int) $localPayment['order_id'], $gatewayStatus);
+            $serviceConfirmedTransition = serviceCheckoutUpdateOrderStatus(
+                $conn_pdo,
+                (int) $localPayment['order_id'],
+                $gatewayStatus
+            );
         }
         $conn_pdo->commit();
+
+        if ($serviceConfirmedTransition) {
+            salesNotificationSendService(
+                $conn_pdo,
+                (int) $localPayment['order_id'],
+                $userId
+            );
+        }
 
         if (
             $localPayment['cycle'] === 'SERVICE'
@@ -267,12 +280,15 @@ if ($isSubscription) {
     $updateStmt = $conn_pdo->prepare(
         "UPDATE tb_subscriptions
          SET status = 'RECEIVED'
-         WHERE subscription_id = :asaas_id AND shop_id = :shop_id"
+         WHERE subscription_id = :asaas_id
+           AND shop_id = :shop_id
+           AND status <> 'RECEIVED'"
     );
     $updateStmt->execute([
         ':asaas_id' => $asaasId,
         ':shop_id' => $shopId
     ]);
+    $subscriptionConfirmedTransition = $updateStmt->rowCount() === 1;
 
     if (
         $localPayment['onboarding_status'] === 'payment_pending'
@@ -289,6 +305,10 @@ if ($isSubscription) {
             include_once('efetuou_compra.php');
             efetuouCompra();
         }
+    }
+
+    if ($subscriptionConfirmedTransition) {
+        salesNotificationSendSubscription($conn_pdo, (int) $localPayment['id'], $userId);
     }
 } else {
     $updateStmt = $conn_pdo->prepare(

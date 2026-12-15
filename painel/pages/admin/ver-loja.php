@@ -449,18 +449,17 @@
                                 $tabelaInterval = 'tb_plans_interval';
                                 $tabelaPlans = 'tb_plans';
 
-                                // id do plano
-                                $shop['plan_id'] = ($sub['cycle'] == "MONTHLY") ? $shop['plan_id'] : ($shop['plan_id'] - 1);
-
-                                $sql = "SELECT i.id, p.name
+                                $sql = "SELECT MIN(i.id) AS id, p.name, (p.id = current_interval.plan_id) AS selected
                                     FROM $tabelaInterval i
                                     JOIN $tabelaPlans p ON i.plan_id = p.id
-                                    WHERE i.billing_interval = :billing_interval
+                                    LEFT JOIN $tabelaInterval current_interval ON current_interval.id = :current_interval_id
+                                    WHERE i.billing_interval IN ('monthly', 'yearly')
+                                    GROUP BY p.id, p.name, current_interval.plan_id
                                     ORDER BY p.id ASC";
 
                                 // Preparar e executar a consulta
                                 $stmt = $conn_pdo->prepare($sql);
-                                $stmt->bindValue(':billing_interval', 'monthly');
+                                $stmt->bindValue(':current_interval_id', (int) $shop['plan_id'], PDO::PARAM_INT);
                                 $stmt->execute();
 
                                 // Recuperar os resultados
@@ -469,7 +468,7 @@
                                 if ($stmt->rowCount() > 0) {
                                     // Loop através dos resultados e exibir todas as colunas
                                     foreach ($resultados as $plan) {
-                                        $selected = ($shop['plan_id'] == $plan['id']) ? "selected" : "";
+                                        $selected = $plan['selected'] ? "selected" : "";
 
                                         echo "<option value='" . $plan['id'] . "' $selected>" . $plan['name'] . "</option>";
                                     }
