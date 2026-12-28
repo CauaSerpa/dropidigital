@@ -1,5 +1,7 @@
 <?php
 
+const TUTORIAL_MAX_LINKS = 20;
+
 function tutorialYouTubeId(string $value, bool $allowId = false): ?string
 {
     $value = trim($value);
@@ -72,9 +74,67 @@ function tutorialPageVideos(PDO $pdo, array $publicRoutes): array
             $videos[] = [
                 'title' => trim($route['title']) ?: (trim($route['name']) ?: $route['page']),
                 'image' => 'https://img.youtube.com/vi/' . $id . '/hqdefault.jpg',
-                'url' => tutorialWatchUrl($id)
+                'url' => tutorialWatchUrl($id),
+                'video_id' => $id,
+                'links' => []
             ];
         }
     }
     return $videos;
+}
+
+/**
+ * Tutoriais ativos da plataforma, já com ID do vídeo e links úteis.
+ * $limit = 0 retorna todos.
+ */
+function tutorialPlatformVideos(PDO $pdo, int $limit = 0): array
+{
+    $sql = 'SELECT id, title, banner, youtube_url FROM tb_tutorials WHERE status = 1 ORDER BY id DESC';
+    if ($limit > 0) {
+        $sql .= ' LIMIT ' . (int) $limit;
+    }
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+    $linksByTutorial = tutorialLinksByTutorial($pdo, array_map(static fn ($row) => (int) $row['id'], $rows));
+
+    $videos = [];
+    foreach ($rows as $row) {
+        $videoId = tutorialYouTubeId($row['youtube_url'], true);
+        if ($videoId === null) {
+            continue;
+        }
+        $videos[] = [
+            'title' => $row['title'],
+            'image' => tutorialBannerUrl($row['banner']),
+            'video_id' => $videoId,
+            'links' => $linksByTutorial[(int) $row['id']] ?? []
+        ];
+    }
+    return $videos;
+}
+
+/**
+ * Busca os links úteis de vários tutoriais de uma vez.
+ *
+ * @param int[] $tutorialIds
+ * @return array<int, array<int, array{label: string, url: string}>> Links agrupados pelo ID do tutorial.
+ */
+function tutorialLinksByTutorial(PDO $pdo, array $tutorialIds): array
+{
+    $ids = array_values(array_unique(array_map('intval', $tutorialIds)));
+    if (!$ids) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT tutorial_id, label, url FROM tb_tutorial_links
+         WHERE tutorial_id IN ($placeholders)
+         ORDER BY tutorial_id, position, id"
+    );
+    $stmt->execute($ids);
+    $grouped = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $link) {
+        $grouped[(int) $link['tutorial_id']][] = ['label' => $link['label'], 'url' => $link['url']];
+    }
+    return $grouped;
 }

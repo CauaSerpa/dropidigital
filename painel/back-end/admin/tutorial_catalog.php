@@ -54,6 +54,52 @@ function tutorialRemoveUnusedBanner(PDO $pdo, ?string $name): void
     }
 }
 
+function tutorialParseLinks($raw): array
+{
+    if ($raw === null || $raw === '' || $raw === []) {
+        return [];
+    }
+    if (!is_array($raw)) {
+        throw new InvalidArgumentException('Links úteis inválidos.');
+    }
+    $links = [];
+    foreach ($raw as $item) {
+        if (!is_array($item)) {
+            throw new InvalidArgumentException('Links úteis inválidos.');
+        }
+        $label = is_string($item['label'] ?? null) ? trim($item['label']) : '';
+        $url = is_string($item['url'] ?? null) ? trim($item['url']) : '';
+        if ($label === '' && $url === '') {
+            continue;
+        }
+        if ($label === '' || mb_strlen($label, 'UTF-8') > 120 || !mb_check_encoding($label, 'UTF-8')) {
+            throw new InvalidArgumentException('Informe um nome de até 120 caracteres para cada link útil.');
+        }
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        if ($url === '' || strlen($url) > 500 || !in_array($scheme, ['http', 'https'], true)
+            || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('Informe links úteis válidos começando com http:// ou https://.');
+        }
+        $links[] = ['label' => $label, 'url' => $url];
+    }
+    if (count($links) > TUTORIAL_MAX_LINKS) {
+        throw new InvalidArgumentException('Cadastre no máximo ' . TUTORIAL_MAX_LINKS . ' links úteis por tutorial.');
+    }
+    return $links;
+}
+
+function tutorialReplaceLinks(PDO $pdo, int $tutorialId, array $links): void
+{
+    $pdo->prepare('DELETE FROM tb_tutorial_links WHERE tutorial_id = ?')->execute([$tutorialId]);
+    if (!$links) {
+        return;
+    }
+    $stmt = $pdo->prepare('INSERT INTO tb_tutorial_links (tutorial_id, label, url, position) VALUES (?, ?, ?, ?)');
+    foreach ($links as $position => $link) {
+        $stmt->execute([$tutorialId, $link['label'], $link['url'], $position]);
+    }
+}
+
 function tutorialSave(PDO $pdo, array $input, ?array $file): string
 {
     $action = $input['action'] ?? '';
@@ -71,6 +117,7 @@ function tutorialSave(PDO $pdo, array $input, ?array $file): string
 
     $newBanner = null;
     $oldBanner = null;
+    $links = [];
     try {
         if ($action === 'create' || $action === 'edit') {
             $title = is_string($input['title'] ?? null) ? trim($input['title']) : '';
@@ -82,6 +129,7 @@ function tutorialSave(PDO $pdo, array $input, ?array $file): string
             if ($videoId === null) {
                 throw new InvalidArgumentException('Informe um link válido de vídeo do YouTube.');
             }
+            $links = tutorialParseLinks($input['links'] ?? null);
             $newBanner = tutorialUploadBanner($file);
             if ($action === 'create' && $newBanner === null) {
                 throw new InvalidArgumentException('Selecione o banner do tutorial.');
@@ -101,11 +149,13 @@ function tutorialSave(PDO $pdo, array $input, ?array $file): string
             case 'create':
                 $stmt = $pdo->prepare('INSERT INTO tb_tutorials (title, banner, youtube_url, status) VALUES (?, ?, ?, 1)');
                 $stmt->execute([$title, $newBanner, tutorialWatchUrl($videoId)]);
+                tutorialReplaceLinks($pdo, (int) $pdo->lastInsertId(), $links);
                 $message = 'Tutorial cadastrado.';
                 break;
             case 'edit':
                 $stmt = $pdo->prepare('UPDATE tb_tutorials SET title = ?, banner = ?, youtube_url = ?, status = ? WHERE id = ?');
                 $stmt->execute([$title, $newBanner ?? $oldBanner, tutorialWatchUrl($videoId), $status, $id]);
+                tutorialReplaceLinks($pdo, $id, $links);
                 $message = 'Tutorial atualizado.';
                 break;
             case 'status':

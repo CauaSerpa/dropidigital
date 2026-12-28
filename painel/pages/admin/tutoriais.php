@@ -20,6 +20,8 @@ if (!$creating && isset($_GET['editar'])) {
     if (!$editing) {
         http_response_code(404);
         $notice = ['danger', 'Tutorial não encontrado.'];
+    } else {
+        $editing['links'] = tutorialLinksByTutorial($conn_pdo, [(int) $editing['id']])[(int) $editing['id']] ?? [];
     }
 }
 $showForm = $creating || $editing;
@@ -94,10 +96,67 @@ if (!$showForm) {
                     <option value="0" <?= (int) $editing['status'] === 0 ? 'selected' : '' ?>>Inativo</option>
                 </select>
             <?php endif; ?>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="form-label fw-semibold mb-0" id="tutorial-links-label">Links úteis</span>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="tutorial-link-add">+ Adicionar link</button>
+            </div>
+            <div id="tutorial-links" class="vstack gap-2" aria-labelledby="tutorial-links-label">
+                <?php foreach ($editing['links'] ?? [] as $index => $link): ?>
+                    <div class="row g-2 align-items-start tutorial-link-row">
+                        <div class="col-md-5">
+                            <input class="form-control" name="links[<?= $index ?>][label]" maxlength="120" placeholder="Nome do link" aria-label="Nome do link" value="<?= tutorialEscape($link['label']) ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <input class="form-control" type="url" name="links[<?= $index ?>][url]" maxlength="500" placeholder="https://" aria-label="URL do link" value="<?= tutorialEscape($link['url']) ?>">
+                        </div>
+                        <div class="col-md-1">
+                            <button type="button" class="btn btn-outline-danger w-100 tutorial-link-remove" aria-label="Remover link">&times;</button>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="form-text mb-3">Opcional. Aparecem abaixo do vídeo para o usuário. Máximo de <?= TUTORIAL_MAX_LINKS ?> links.</div>
+            <template id="tutorial-link-template">
+                <div class="row g-2 align-items-start tutorial-link-row">
+                    <div class="col-md-5">
+                        <input class="form-control" name="links[__INDEX__][label]" maxlength="120" placeholder="Nome do link" aria-label="Nome do link">
+                    </div>
+                    <div class="col-md-6">
+                        <input class="form-control" type="url" name="links[__INDEX__][url]" maxlength="500" placeholder="https://" aria-label="URL do link">
+                    </div>
+                    <div class="col-md-1">
+                        <button type="button" class="btn btn-outline-danger w-100 tutorial-link-remove" aria-label="Remover link">&times;</button>
+                    </div>
+                </div>
+            </template>
             <button class="btn btn-success" type="submit">Salvar tutorial</button>
             <a class="btn btn-secondary" href="<?= tutorialEscape($base) ?>">Cancelar</a>
         </div>
     </form>
+    <script>
+        (function () {
+            var container = document.getElementById('tutorial-links');
+            var template = document.getElementById('tutorial-link-template');
+            var addButton = document.getElementById('tutorial-link-add');
+            var nextIndex = container.querySelectorAll('.tutorial-link-row').length;
+
+            addButton.addEventListener('click', function () {
+                if (container.querySelectorAll('.tutorial-link-row').length >= <?= TUTORIAL_MAX_LINKS ?>) {
+                    return;
+                }
+                var html = template.innerHTML.replace(/__INDEX__/g, String(nextIndex++));
+                container.insertAdjacentHTML('beforeend', html);
+                container.lastElementChild.querySelector('input').focus();
+            });
+
+            container.addEventListener('click', function (event) {
+                var button = event.target.closest('.tutorial-link-remove');
+                if (button) {
+                    button.closest('.tutorial-link-row').remove();
+                }
+            });
+        })();
+    </script>
 <?php else: ?>
     <div class="card__container grid one tabPanel d-grid">
         <div class="card__box grid">

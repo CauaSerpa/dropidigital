@@ -2733,58 +2733,34 @@
 
 
 
-<h3 class="title h5 fw-semibold mt-2 mb-2">IA Dropi Digital</h3>
-
-<div class="card p-3 mb-3" id="AICard">
-    <div class="ia-dropi-digital">
-        <form class="form-ia" id="form-ia">
-            <div class="d-flex">
-                <input type="text" class="form-control w-100 me-2" name="keyword" id="keyword" maxlength="120" aria-describedby="keywordHelp" placeholder="Insira o segmento do qual deseja receber palavras-chave" required>
-                <button type="button" class="btn btn-secondary d-flex align-items-center justify-content-center me-2" style="width: 40px;" data-bs-toggle="modal" data-bs-target="#historicoModal" data-toggle="tooltip" data-placement="top" title="Histórico"><i class='bx bx-history'></i></button>
-                <button type="button" class="btn btn-success fw-semibold text-center px-4 py-2 small" id="ia-button" style="width: 200px;">Enviar</button>
-                <button type="button" class="btn btn-success fw-semibold px-4 py-2 small d-none align-items-center justify-content-center" id="ia-button-loader" style="width: 200px;">
-                    <div class="loader"></div>
-                </button>
-            </div>
-        </form>
-        <?php if (isset($detailed_segment)) { ?>
-        <div class="row g-3 mb-3 px-4 mt-2" id="ia-suggestions">
-            <div class="col-md-4 d-grid">
-                <button type="button" id="button-1" class="card">
-                    <i class='bx bx-bulb fs-4 mb-2' style='color: #5ce1e7;' ></i>
-                    <p>Me dê <span class="fw-semibold"><?= $numberKeyworks; ?></span> palavras chaves para meu negócio de <span class="fw-semibold"><?= $detailed_segment; ?></span></p>
-                </button>
-            </div>
-            <div class="col-md-4 d-grid">
-                <button type="button" id="button-3" class="card">
-                    <i class='bx bx-package fs-4 mb-2' style='color: #ffde59;' ></i>
-                    <p>Me dê <span class="fw-semibold"><?= $numberProducts; ?></span> produtos para meu negócio de <span class="fw-semibold"><?= $detailed_segment; ?></span></p>
-                </button>
-            </div>
-            <div class="col-md-4 d-grid">
-                <button type="button" id="button-2" class="card">
-                    <i class='bx bx-file fs-4 mb-2' style='color: #ff8bd2;' ></i>
-                    <p>Me de <span class="fw-semibold"><?= $numberDescriptions; ?></span> descrições para meu serviço de <span class="fw-semibold"><?= $detailed_segment; ?></span></p>
-                </button>
-            </div>
-        </div>
-        <?php } ?>
-    </div>
-
-    <table id="ia-content" class="d-none">
-        <thead>
-            <tr>
-                <th class="small">Palavra-chave</th>
-                <th class="small">Volume</th>
-                <th class="small">Ações</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
-    </table>
-    <div id="moreAvailable" class="d-none mt-2">
-        <p>Para ver mais <?php echo $remainingKeywords; ?> palavras-chave, <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>planos" class="link">clique aqui para alterar o plano</a>.</p>
-    </div>
+<div class="d-flex align-items-center justify-content-between">
+    <h3 class="title h5 fw-semibold mt-2 mb-2">Dropi Tutoriais</h3>
+    <a href="<?php echo INCLUDE_PATH_DASHBOARD; ?>tutoriais" class="link">Ver mais</a>
 </div>
+
+<?php
+require_once __DIR__ . '/../../back-end/tutorials.php';
+$homeTutorials = tutorialPlatformVideos($conn_pdo, 3);
+?>
+<div class="row g-3 mb-3 px-4 mt-2">
+    <?php foreach ($homeTutorials as $video): ?>
+        <div class="col-md-4 d-grid">
+            <button type="button"
+                    class="d-block w-100 border-0 bg-transparent p-0 text-reset text-decoration-none"
+                    data-bs-toggle="modal"
+                    data-bs-target="#tutorialVideoModal"
+                    data-tutorial-title="<?= tutorialEscape($video['title']) ?>"
+                    data-tutorial-video-id="<?= tutorialEscape($video['video_id']) ?>"
+                    data-tutorial-links="<?= tutorialEscape(json_encode($video['links'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>">
+                <div class="ratio ratio-16x9">
+                    <img src="<?= tutorialEscape($video['image']) ?>" class="w-100 rounded-2 object-fit-cover" loading="lazy" alt="">
+                </div>
+                <p class="text-center fw-semibold mt-1 mb-0"><?= tutorialEscape($video['title']) ?></p>
+            </button>
+        </div>
+    <?php endforeach; ?>
+</div>
+<?php if ($homeTutorials): require __DIR__ . '/../../includes/tutorial_video_modal.php'; endif; ?>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>

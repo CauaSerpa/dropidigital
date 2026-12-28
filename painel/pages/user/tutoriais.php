@@ -1,16 +1,8 @@
 <?php
 require_once __DIR__ . '/../../back-end/tutorials.php';
 
-$platformVideos = $conn_pdo->query(
-    'SELECT title, banner, youtube_url FROM tb_tutorials WHERE status = 1 ORDER BY id DESC'
-)->fetchAll(PDO::FETCH_ASSOC);
-
 $sections = [
-    'Tutoriais da plataforma' => array_map(static fn ($tutorial) => [
-        'title' => $tutorial['title'],
-        'image' => tutorialBannerUrl($tutorial['banner']),
-        'url' => $tutorial['youtube_url']
-    ], $platformVideos),
+    'Tutoriais da plataforma' => tutorialPlatformVideos($conn_pdo),
     'Tutoriais das páginas' => tutorialPageVideos($conn_pdo, $publicRoutes)
 ];
 ?>
@@ -31,10 +23,13 @@ $sections = [
         <div class="row g-3">
             <?php foreach ($videos as $video): ?>
                 <div class="col-sm-4">
-                    <a href="<?= tutorialEscape($video['url']) ?>"
-                       target="_blank"
-                       rel="noopener noreferrer"
-                       class="d-block text-reset text-decoration-none">
+                    <button type="button"
+                            class="d-block w-100 border-0 bg-transparent p-0 text-reset text-decoration-none"
+                            data-bs-toggle="modal"
+                            data-bs-target="#tutorialVideoModal"
+                            data-tutorial-title="<?= tutorialEscape($video['title']) ?>"
+                            data-tutorial-video-id="<?= tutorialEscape($video['video_id']) ?>"
+                            data-tutorial-links="<?= tutorialEscape(json_encode($video['links'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>">
 
                         <div class="ratio ratio-16x9">
                             <img src="<?= tutorialEscape($video['image']) ?>"
@@ -46,10 +41,15 @@ $sections = [
                         <p class="text-center fw-semibold mt-1 mb-2">
                             <?= tutorialEscape($video['title']) ?>
                         </p>
-                    </a>
+                    </button>
                 </div>
             <?php endforeach; ?>
         </div>
     </section>
 
 <?php endforeach; ?>
+
+<?php
+// Modal reutilizável: incluído uma vez por página (também poderá ser usado na página inicial).
+require __DIR__ . '/../../includes/tutorial_video_modal.php';
+?>
