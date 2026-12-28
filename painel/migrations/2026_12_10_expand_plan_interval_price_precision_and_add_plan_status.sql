@@ -1,0 +1,5 @@
+ALTER TABLE tb_plans_interval
+    MODIFY COLUMN price DECIMAL(12,2) NOT NULL;
+
+ALTER TABLE tb_plans
+    ADD COLUMN status TINYINT(1) NOT NULL DEFAULT 1;
