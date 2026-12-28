@@ -1558,6 +1558,7 @@ $countScripts = 0;
                         products_inserted,
                         products_updated,
                         products_errors,
+                        error_message,
                         status,
                         started_at,
                         finished_at,
@@ -1724,9 +1725,16 @@ $countScripts = 0;
                                         <td><?= !empty($job['started_at']) ? number_format((int) $job['products_updated'], 0, ',', '.') : '-'; ?></td>
                                         <td><?= !empty($job['started_at']) ? number_format((int) $job['products_errors'], 0, ',', '.') : '-'; ?></td>
                                         <td>
-                                            <span class="badge <?= $status_class; ?>">
-                                                <?= htmlspecialchars($status_text); ?>
-                                            </span>
+                                            <div>
+                                                <div class="badge <?= $status_class; ?>">
+                                                    <?= htmlspecialchars($status_text); ?>
+                                                </div>
+                                                <?php if (!empty($job['error_message'])): ?>
+                                                <div class="small text-danger">
+                                                    <?= htmlspecialchars($job['error_message']); ?>
+                                                </div>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                         <td class="text-end">
                                             <button
